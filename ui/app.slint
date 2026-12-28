@@ -1,0 +1,667 @@
+// Medidas sobre una pantalla de 1280x720; plataforma.rs escala el resto.
+import "fuentes/GoogleSansFlex-Regular.ttf";
+import "fuentes/GoogleSansFlex-Medium.ttf";
+import "fuentes/GoogleSansFlex-Bold.ttf";
+import "fuentes/Iconos.ttf";
+
+export struct App {
+    nombre: string,
+    trazo: string,
+    texto: string,
+    lado: float,
+    // Dónde va, contando desde 0
+    lugar: int,
+    // No se muestra
+    fuera: bool,
+    // Oculta, pero a la vista porque se pidió verlas
+    apagada: bool,
+    // La que junta las ocultas
+    grupo: bool,
+}
+
+export struct Dia { nombre: string, icono: string, grados: string }
+
+export struct Fila { nombre: string, detalle: string, icono: string, frenada: bool }
+
+export enum Vista { nada, inicio, todas, arriba, arte, limpieza, opciones, reposo, abierta }
+
+component Hombro inherits Path {
+    width: 28px;
+    height: 28px;
+    viewbox-width: 28;
+    viewbox-height: 28;
+}
+
+component Cuadro inherits Image {
+    in property <bool> visto;
+    in property <float> zoom: 1.04;
+    in-out property <length> corre;
+    in-out property <length> lado;
+    in property <length> ancho;
+    in property <length> alto;
+    in property <duration> tiempo: 1300ms;
+    property <float> esc: visto ? zoom : 1.09;
+    width: ancho * esc;
+    height: alto * esc;
+    x: (ancho - self.width) / 2 + lado;
+    y: (alto - self.height) / 2 + corre;
+    image-fit: cover;
+    opacity: visto ? 1 : 0;
+    animate opacity { duration: 900ms; easing: ease; }
+    animate esc { duration: tiempo; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    animate corre, lado { duration: 1300ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+}
+
+component Cara {
+    in property <App> app;
+    in property <color> tinta;
+    in property <float> esc: 1;
+    width: 164px;
+    height: 102px;
+    if app.trazo != "": Path {
+        width: app.lado * 1px * esc;
+        height: self.width;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: app.trazo;
+        fill: tinta;
+    }
+    if app.trazo == "": Text {
+        width: parent.width * esc - 16px;
+        text: app.texto;
+        color: tinta;
+        font-family: app.lado < 0 ? "Iconos Tele" : "Google Sans Flex";
+        font-weight: app.lado < 0 ? 400 : 700;
+        font-size: (app.lado < 0 ? 48px : app.lado > 0 ? app.lado * 1px : 23px) * esc;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}
+
+component Entra {
+    in property <bool> ver;
+    in property <float> paso;
+    in property <length> base;
+    y: ver ? base : base + 16px;
+    opacity: ver ? 1 : 0;
+    animate y { duration: ver ? 500ms : 120ms; delay: ver ? 80ms + paso * 35ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    animate opacity { duration: ver ? 300ms : 120ms; delay: ver ? 80ms + paso * 35ms : 0ms; easing: ease-out; }
+    @children
+}
+
+export component Inicio inherits Window {
+    in property <[App]> apps;
+    in property <string> hora;
+    in property <string> fecha;
+    in property <string> titulo;
+    in property <string> autor;
+    in property <image> cuadro0;
+    in property <image> cuadro1;
+    in property <int> capa;
+    in-out property <color> s: #141b1a;
+    in-out property <color> s2: #26332f;
+    in-out property <color> a: #f0c98b;
+    in-out property <Vista> vista: Vista.nada;
+    property <Vista> antes: Vista.inicio;
+    in-out property <int> n;
+    in property <[Dia]> dias;
+    in property <string> clima-icono;
+    in property <string> grados;
+    in property <string> cielo;
+    in property <string> ciudad;
+    in property <string> memoria;
+    in property <float> memoria-usada;
+    in property <string> espacio;
+    in property <float> espacio-usado;
+    in property <[Fila]> frenos;
+    in property <[image]> miniaturas;
+    in property <[string]> nombres;
+    in property <[string]> autores;
+    in property <int> obra;
+    in property <bool> por-dia;
+    in-out property <int> t-n;
+    in-out property <int> g-n: 1;
+    in-out property <int> l-n;
+    // Qué ficha va en cada lugar
+    in property <[int]> orden;
+    in property <bool> viendo;
+    in property <bool> de-fabrica;
+    in-out property <int> o-n;
+    property <App> elegida: apps[orden[n]];
+    property <bool> mueve;
+    property <bool> pulsa;
+    property <Vista> desde-donde: Vista.inicio;
+    property <int> pide;
+    callback mover(int, int) -> int;
+    callback ocultar(int);
+    callback ver-ocultas(bool);
+    callback mirar-app(int);
+    callback quitar(int);
+    property <[{i: string, n: string, d: string, q: int}]> ops: elegida.apagada ? [
+        { i: "\u{e8f4}", n: "Volver a mostrar", d: "Vuelve a su lugar", q: 1 },
+        quita,
+    ] : [
+        { i: "\u{e8d4}", n: "Mover", d: "Cambiarla de lugar", q: 0 },
+        { i: "\u{e8f5}", n: "Ocultar", d: "Queda guardada en Ocultas", q: 1 },
+        quita,
+    ];
+    property <{i: string, n: string, d: string, q: int}> quita: de-fabrica
+        ? { i: "\u{e8b8}", n: "Ver en Ajustes", d: "Viene con la tele, no se desinstala", q: 2 }
+        : { i: "\u{e872}", n: "Desinstalar", d: "La tele pregunta antes", q: 2 };
+    callback abrir(int);
+    callback abrir-panel(int);
+    callback abre-arte();
+    callback mostrar(int);
+    callback elegir(int);
+    callback cambiar-por-dia();
+    in property <bool> puede-apagar;
+    in property <int> falta;
+    callback apagar-en();
+    callback apagar();
+    callback mirar-panel();
+    callback limpiar(int);
+
+    property <[{i: string, n: string, d: string}]> panel: [
+        { i: "\u{e8c2}", n: "HDMI 1", d: "Entrada de video" },
+        { i: "\u{e8c2}", n: "HDMI 2", d: "Entrada de video" },
+        { i: "\u{e425}", n: "Apagar en", d: !puede-apagar ? "Falta el permiso" : falta == 0 ? "No" : falta == 1 ? "1 minuto" : falta + " minutos" },
+        { i: "\u{e8ac}", n: "Apagar", d: puede-apagar ? "Ahora" : "Falta el permiso" },
+        { i: "\u{e3b7}", n: "Obra", d: "Cambiar el fondo" },
+        { i: "\u{e1f9}", n: "Reposo", d: "Sólo la obra" },
+        { i: "\u{f0ff}", n: "Limpieza", d: "Liberar memoria" },
+        { i: "\u{e8b8}", n: "Ajustes", d: "De la tele" },
+    ];
+
+    animate s, s2, a { duration: 800ms; easing: ease; }
+
+    property <color> t: #f3efe6;
+    property <color> m: #b9b7ad;
+    property <Vista> atras: vista == Vista.abierta ? antes : vista;
+    property <bool> apps-a-la-vista: atras == Vista.inicio || atras == Vista.todas;
+    property <bool> dia: atras == Vista.arriba;
+    property <bool> arte: vista == Vista.arte;
+    property <int> filas: min(4, ceil(orden.length / 6));
+
+    public function volver() {
+        if (vista == Vista.abierta) { vista = antes; }
+    }
+
+    title: "Ferraria";
+    background: #101413;
+    default-font-family: "Google Sans Flex";
+    forward-focus: teclas;
+
+    for img[i] in [cuadro0, cuadro1]: Cuadro {
+        source: img;
+        ancho: root.width;
+        alto: root.height;
+        visto: root.capa == i;
+        zoom: root.vista == Vista.reposo ? 1.13 : 1.04;
+        tiempo: root.vista == Vista.reposo ? 50s : 1300ms;
+        corre: root.atras == Vista.todas ? -10px : root.dia ? 10px : 0px;
+        lado: root.vista == Vista.limpieza || root.vista == Vista.opciones ? -14px : 0px;
+    }
+
+    arriba := Rectangle {
+        width: root.dia ? 1070px : max(300px, linea.preferred-width + 56px);
+        height: root.dia ? 356px : 78px;
+        x: (parent.width - self.width) / 2;
+        y: root.apps-a-la-vista || root.dia || root.arte ? 0px : -90px;
+        animate y { duration: 550ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate width, height { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        background: root.s;
+        border-bottom-left-radius: 30px;
+        border-bottom-right-radius: 30px;
+        Hombro { x: -27.5px; y: 0; fill: root.s; commands: "M0 0L28 0L28 28A28 28 0 0 0 0 0Z"; }
+        Hombro { x: parent.width - 0.5px; y: 0; fill: root.s; commands: "M28 0L0 0L0 28A28 28 0 0 1 28 0Z"; }
+        linea := HorizontalLayout {
+            x: (parent.width - self.width) / 2;
+            width: self.preferred-width;
+            height: 78px;
+            spacing: 22px;
+            opacity: root.dia ? 0 : 1;
+            animate opacity { duration: 200ms; delay: root.dia ? 0ms : 180ms; easing: ease-out; }
+            Text { text: root.hora; color: root.t; font-size: 42px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.fecha; color: root.m; font-size: 20px; vertical-alignment: center; }
+            if root.grados != "": HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.clima-icono; font-family: "Iconos Tele"; color: root.a; font-size: 28px; vertical-alignment: center; }
+                Text { text: root.grados; color: root.m; font-size: 20px; vertical-alignment: center; }
+            }
+        }
+        // Lo de adentro sube en fila, no todo junto; al cerrar se va de una
+        Rectangle {
+            x: (parent.width - 1070px) / 2;
+            y: 0;
+            width: 1070px;
+            height: 356px;
+            visible: arriba.height > 80px;
+            Entra { ver: root.dia; paso: 0; x: 34px; base: 24px;
+                Text { text: root.hora; color: root.t; font-size: 82px; font-weight: 700; } }
+            Entra { ver: root.dia; paso: 1; x: 36px; base: 124px;
+                Text { text: root.fecha; color: root.m; font-size: 21px; } }
+            Entra { ver: root.dia; paso: 2; x: 34px; base: 170px;
+                if root.grados != "": Rectangle {
+                    x: 0; y: 0; width: 270px; height: 62px;
+                    Text { x: 0; y: 6px; text: root.clima-icono; font-family: "Iconos Tele"; color: root.a; font-size: 50px; }
+                    Text { x: 64px; y: 0; text: root.grados; color: root.t; font-size: 30px; font-weight: 700; }
+                    Text { x: 64px; y: 36px; text: root.cielo; color: root.t; font-size: 19px; }
+                }
+                if root.grados == "": Text { text: "Sin datos del clima"; color: root.m; font-size: 19px; }
+            }
+            for d[i] in root.dias: Entra { ver: root.dia; paso: 3 + i * 0.6; x: 36px + i * 70px; base: 254px;
+                VerticalLayout {
+                    x: 0; y: 0;
+                    width: 52px;
+                    spacing: 3px;
+                    Text { text: d.nombre; color: root.m; font-size: 17px; horizontal-alignment: center; }
+                    Text { text: d.icono; font-family: "Iconos Tele"; color: root.t; font-size: 26px; horizontal-alignment: center; }
+                    Text { text: d.grados; color: root.m; font-size: 17px; horizontal-alignment: center; }
+                }
+            }
+            for q[i] in root.panel: Entra { ver: root.dia; paso: mod(i, 4) + floor(i / 4) * 2;
+                x: 338px + mod(i, 4) * 178px; base: 30px + floor(i / 4) * 122px;
+                Rectangle { x: 0; y: 0; width: 164px; height: 108px; border-radius: 20px; background: root.s2; }
+            }
+            foco-t := Rectangle {
+                property <length> cx: 420px + mod(root.t-n, 4) * 178px;
+                property <length> cy: 84px + floor(root.t-n / 4) * 122px;
+                animate cx, cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                width: 164px * 1.05;
+                height: 108px * 1.05;
+                x: cx - self.width / 2;
+                y: cy - self.height / 2;
+                border-radius: 21px;
+                background: root.a;
+                opacity: root.dia ? 1 : 0;
+                animate opacity { duration: root.dia ? 250ms : 100ms; delay: root.dia ? 140ms : 0ms; easing: ease-out; }
+            }
+            for q[i] in root.panel: Entra { ver: root.dia; paso: mod(i, 4) + floor(i / 4) * 2;
+                property <bool> f: root.t-n == i;
+                x: 338px + mod(i, 4) * 178px; base: 30px + floor(i / 4) * 122px;
+                Rectangle {
+                    x: 0; y: 0; width: 164px; height: 108px;
+                    Text { x: 16px; y: 12px; text: q.i; font-family: "Iconos Tele"; font-size: 32px; color: f ? root.s : root.a; animate color { duration: 200ms; } }
+                    Text { x: 16px; y: 50px; text: q.n; font-size: 20px; font-weight: 500; color: f ? root.s : root.t; animate color { duration: 200ms; } }
+                    Text { x: 16px; y: 75px; text: q.d; font-size: 16px; color: f ? root.s : root.m; animate color { duration: 200ms; } }
+                }
+            }
+            for q[i] in [
+                { n: "Memoria", d: root.memoria, v: root.memoria-usada },
+                { n: "Espacio", d: root.espacio, v: root.espacio-usado },
+            ]: Entra { ver: root.dia; paso: 6; x: 338px + i * 364px; base: 284px;
+                Rectangle {
+                    x: 0; y: 0; width: 334px; height: 40px;
+                    Text { x: 0; y: 0; text: q.n; color: root.m; font-size: 17px; }
+                    Text { x: parent.width - self.width; y: 0; text: q.d; color: root.m; font-size: 17px; }
+                    Rectangle { x: 0; y: 28px; width: 100%; height: 8px; border-radius: 4px; background: root.s2; }
+                    Rectangle {
+                        x: 0; y: 28px; height: 8px; border-radius: 4px; background: root.a;
+                        width: root.dia ? parent.width * clamp(q.v, 0.03, 1) : 8px;
+                        animate width { duration: root.dia ? 900ms : 150ms; delay: root.dia ? 300ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                    }
+                }
+            }
+        }
+    }
+
+    abajo := Rectangle {
+        width: 1150px;
+        // La altura de llegada: si la posición siguiera a la que se anima, el movimiento volvería a empezar en cada cuadro
+        property <length> alto: root.atras == Vista.todas ? 86px + root.filas * 120px : 206px;
+        height: alto;
+        x: (parent.width - self.width) / 2;
+        y: root.apps-a-la-vista || root.arte ? parent.height - alto : parent.height + 20px;
+        animate y, height { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        background: root.s;
+        border-top-left-radius: 30px;
+        border-top-right-radius: 30px;
+        Hombro { x: -27.5px; y: parent.height - 28px; fill: root.s; commands: "M28 28L0 28A28 28 0 0 0 28 0Z"; }
+        Hombro { x: parent.width - 0.5px; y: parent.height - 28px; fill: root.s; commands: "M0 28L28 28A28 28 0 0 1 0 0Z"; }
+        Text {
+            x: 36px; y: 18px; width: 640px; height: 34px; overflow: elide;
+            text: !root.arte ? root.elegida.nombre : root.g-n == 0 ? "Una obra por día" : root.nombres[root.g-n - 1];
+            color: root.t; font-size: 25px; font-weight: 700; vertical-alignment: center;
+        }
+        Text {
+            x: parent.width - self.width - 36px; y: 18px; width: 420px; height: 34px; horizontal-alignment: right;
+            text: !root.arte ? (root.mueve ? "Flechas para moverla, OK para dejarla" : root.atras != Vista.todas ? "Abajo, todas las apps" : root.elegida.grupo ? (root.viendo ? "OK para guardarlas" : "OK para verlas") : "Mantené OK para más opciones") : root.g-n == 0 ? "Cambia sola cada mañana" : root.autores[root.g-n - 1];
+            color: root.m; font-size: 17px; vertical-alignment: center;
+        }
+        for app[i] in root.apps: ficha := Rectangle {
+            property <bool> esta: !root.arte && !app.fuera && (app.lugar < 6 || root.atras == Vista.todas);
+            x: 36px + mod(app.lugar, 6) * 182.8px;
+            y: 68px + floor(app.lugar / 6) * 120px + (esta ? 0px : 26px);
+            width: 164px;
+            height: 102px;
+            border-radius: 20px;
+            background: root.s2;
+            opacity: !esta ? 0 : app.apagada ? 0.5 : 1;
+            animate x { duration: root.mueve ? 280ms : 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, 6) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, 6) * 28ms : 0ms; easing: ease-out; }
+        }
+        // Lo elegido es una sola pieza que viaja de una app a otra
+        foco := Rectangle {
+            property <float> esc: toque.running || root.pulsa ? 1.0 : 1.08;
+            visible: !viaja.visible;
+            property <length> cx: 118px + mod(root.n, 6) * 182.8px;
+            property <length> cy: 119px + floor(root.n / 6) * 120px;
+            animate cx, cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate esc { duration: 140ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            width: 164px * esc;
+            height: 102px * esc;
+            x: cx - self.width / 2;
+            y: cy - self.height / 2;
+            border-radius: 20px * esc;
+            background: root.a;
+            opacity: root.arte ? 0 : 1;
+            animate opacity { duration: 150ms; easing: ease-out; }
+            for q[i] in ["\u{e314}", "\u{e315}", "\u{e316}", "\u{e313}"]: Text {
+                property <length> lejos: root.mueve ? 0px : 8px;
+                animate lejos { duration: 300ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                width: 26px; height: 26px;
+                x: i == 0 ? 2px + lejos : i == 1 ? parent.width - 28px - lejos : (parent.width - 26px) / 2;
+                y: i == 2 ? -2px + lejos : i == 3 ? parent.height - 24px - lejos : (parent.height - 26px) / 2;
+                text: q; font-family: "Iconos Tele"; font-size: 26px; color: root.s;
+                horizontal-alignment: center; vertical-alignment: center;
+                opacity: root.mueve ? 1 : 0;
+                animate opacity { duration: 200ms; easing: ease-out; }
+            }
+        }
+        for app[i] in root.apps: Rectangle {
+            property <bool> f: !app.fuera && app.lugar == root.n;
+            property <bool> esta: !root.arte && !app.fuera && (app.lugar < 6 || root.atras == Vista.todas);
+            visible: !(f && viaja.visible);
+            x: 36px + mod(app.lugar, 6) * 182.8px;
+            y: 68px + floor(app.lugar / 6) * 120px + (esta ? 0px : 26px);
+            width: 164px;
+            height: 102px;
+            opacity: !esta ? 0 : app.apagada && !f ? 0.5 : 1;
+            animate x { duration: root.mueve ? 280ms : 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, 6) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, 6) * 28ms : 0ms; easing: ease-out; }
+            cara := Cara {
+                app: app;
+                tinta: f ? root.s : root.t;
+                esc: f ? (root.mueve ? 0.92 : 1.08) : 1;
+                animate tinta { duration: 200ms; easing: ease-out; }
+                animate esc { duration: 300ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            }
+        }
+    }
+
+    // La galería ocupa el panel de abajo: lo elegido se ve de fondo antes de aceptar
+    Rectangle {
+        x: abajo.x + 28px;
+        y: root.height - 146px + (root.arte ? 0px : 20px);
+        width: abajo.width - 56px;
+        height: 120px;
+        clip: true;
+        visible: self.opacity > 0.01;
+        opacity: root.arte ? 1 : 0;
+        animate y { duration: 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate opacity { duration: root.arte ? 300ms : 150ms; delay: root.arte ? 100ms : 0ms; easing: ease-out; }
+        tira := Rectangle {
+            x: 8px - 182px * max(0, min(root.g-n - 2.5, root.miniaturas.length + 1 - 5.95));
+            animate x { duration: 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            y: 0;
+            width: 2000px;
+            height: 120px;
+            Rectangle {
+                x: 0; y: 8px; width: 164px; height: 104px; border-radius: 20px; background: root.s2;
+                Text { width: parent.width - 20px; text: root.por-dia ? "Una distinta por día: sí" : "Una distinta por día: no"; color: root.t; font-size: 17px; font-weight: 500; wrap: word-wrap; horizontal-alignment: center; }
+            }
+            for m[i] in root.miniaturas: Rectangle {
+                x: (i + 1) * 182px; y: 8px; width: 164px; height: 104px; border-radius: 20px; clip: true;
+                Image { width: 100%; height: 100%; source: m; image-fit: cover; }
+            }
+            Rectangle {
+                property <length> cx: root.g-n * 182px;
+                animate cx { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                x: cx - 5px; y: 3px; width: 174px; height: 114px; border-radius: 24px; border-width: 5px; border-color: root.a;
+            }
+        }
+    }
+
+    hoja := Rectangle {
+        property <bool> si: root.vista == Vista.limpieza;
+        x: si ? parent.width - 460px : parent.width + 10px;
+        animate x { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        width: 460px;
+        height: 100%;
+        background: root.s;
+        border-top-left-radius: 30px;
+        border-bottom-left-radius: 30px;
+        Text { x: 40px; y: 40px; text: "Limpieza"; color: root.t; font-size: 31px; font-weight: 700; }
+        Text {
+            x: 40px; y: 86px; width: 380px;
+            text: root.l-n == 0 ? "Cierra las apps que quedaron de fondo. Lo que está sonando sigue." : "OK abre su página en los ajustes de la tele. Ahí se la puede detener.";
+            color: root.m; font-size: 18px; wrap: word-wrap;
+        }
+        for f[i] in root.frenos: Rectangle { x: 40px; y: 160px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2; }
+        Rectangle {
+            property <length> cy: 160px + root.l-n * 88px;
+            animate cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            x: 34px; y: cy - 1px; width: 392px; height: 78px; border-radius: 21px; background: root.a;
+        }
+        for f[i] in root.frenos: Rectangle {
+            property <bool> e: i == root.l-n;
+            x: 40px; y: 160px + i * 88px; width: 380px; height: 76px;
+            Text { x: 18px; text: f.icono; font-family: "Iconos Tele"; font-size: 28px; color: e ? root.s : f.frenada ? root.m : root.a; animate color { duration: 200ms; } }
+            Text { x: 64px; y: 13px; text: f.nombre; font-size: 20px; font-weight: 500; color: e ? root.s : root.t; animate color { duration: 200ms; } }
+            Text { x: 64px; y: 41px; text: f.detalle; font-size: 16px; color: e ? root.s : root.m; animate color { duration: 200ms; } }
+        }
+    }
+
+    // Las opciones de una app: su ficha viaja hasta la hoja y después vuelve a su lugar
+    opciones := Rectangle {
+        property <bool> si: root.vista == Vista.opciones;
+        x: si ? parent.width - 460px : parent.width + 10px;
+        animate x { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        width: 460px;
+        height: 100%;
+        background: root.s;
+        border-top-left-radius: 30px;
+        border-bottom-left-radius: 30px;
+        Text { x: 40px; y: 168px; width: 380px; text: root.elegida.nombre; color: root.t; font-size: 31px; font-weight: 700; overflow: elide; }
+        for f[i] in root.ops: Rectangle { x: 40px; y: 232px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2; }
+        Rectangle {
+            property <length> cy: 232px + root.o-n * 88px;
+            animate cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            x: 34px; y: cy - 1px; width: 392px; height: 78px; border-radius: 21px; background: root.a;
+        }
+        for f[i] in root.ops: Rectangle {
+            property <bool> e: i == root.o-n;
+            x: 40px; y: 232px + i * 88px; width: 380px; height: 76px;
+            Text { x: 18px; text: f.i; font-family: "Iconos Tele"; font-size: 28px; color: e ? root.s : root.a; animate color { duration: 200ms; } }
+            Text { x: 64px; y: 13px; text: f.n; font-size: 20px; font-weight: 500; color: e ? root.s : root.t; animate color { duration: 200ms; } }
+            Text { x: 64px; y: 41px; text: f.d; font-size: 16px; color: e ? root.s : root.m; animate color { duration: 200ms; } }
+        }
+    }
+    viaja := Rectangle {
+        property <float> p: opciones.si ? 1 : 0;
+        animate p { duration: opciones.si ? 500ms : 400ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        visible: p > 0.001;
+        x: (abajo.x + foco.x) * (1 - p) + (root.width - 420px) * p;
+        y: (abajo.y + foco.y) * (1 - p) + 44px * p;
+        width: foco.width;
+        height: foco.height;
+        border-radius: 21px;
+        background: root.a;
+        Cara { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; app: root.elegida; tinta: root.s; esc: 1.08; }
+    }
+
+    // En reposo queda la obra con su nombre
+    Rectangle {
+        x: 0;
+        y: root.vista == Vista.reposo ? parent.height - self.height : parent.height + 10px;
+        animate y { duration: 800ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        width: max(nombre-obra.preferred-width, autor-obra.preferred-width) + 78px;
+        height: 104px;
+        background: root.s;
+        border-top-right-radius: 28px;
+        nombre-obra := Text { x: 44px; y: 20px; text: root.titulo; color: root.t; font-size: 27px; font-weight: 700; }
+        autor-obra := Text { x: 44px; y: 56px; text: root.autor; color: root.m; font-size: 19px; }
+    }
+    Rectangle {
+        x: parent.width - self.width;
+        y: root.vista == Vista.reposo ? parent.height - self.height : parent.height + 10px;
+        animate y { duration: 800ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        width: reloj.preferred-width + 74px;
+        height: 92px;
+        background: root.s;
+        border-top-left-radius: 28px;
+        reloj := Text { x: 30px; height: parent.height; vertical-alignment: center; text: root.hora; color: root.t; font-size: 60px; font-weight: 700; }
+    }
+
+    // La app se abre desde su propia ficha, y al volver se guarda ahí
+    abre := Rectangle {
+        property <bool> si: root.vista == Vista.abierta;
+        property <float> p: si ? 1 : 0;
+        animate p { duration: si ? 480ms : 420ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        visible: p > 0.001;
+        property <bool> panel: root.antes == Vista.arriba;
+        property <length> ox: panel ? arriba.x + foco-t.x : abajo.x + foco.x;
+        property <length> oy: panel ? foco-t.y : abajo.y + foco.y;
+        property <length> oan: panel ? foco-t.width : foco.width;
+        property <length> oal: panel ? foco-t.height : foco.height;
+        x: ox * (1 - p);
+        y: oy * (1 - p);
+        width: oan + (root.width - oan) * p;
+        height: oal + (root.height - oal) * p;
+        border-radius: 22px * (1 - p);
+        background: root.a.mix(root.s, 1 - p);
+        Cara {
+            app: abre.panel ? { nombre: "", trazo: "", texto: root.panel[root.t-n].i, lado: -1 } : root.elegida;
+            esc: 1.08 + 1.4 * abre.p;
+            tinta: root.s.mix(root.a, 1 - abre.p);
+        }
+    }
+
+    toque := Timer { interval: 110ms; running: false; triggered => { self.running = false; } }
+    lanza := Timer { interval: 430ms; running: false; triggered => { self.running = false; if (root.antes == Vista.arriba) { root.abrir-panel(root.t-n); } else { root.abrir(root.n); } } }
+    quieta := Timer {
+        interval: 60s;
+        running: root.vista == Vista.inicio || root.vista == Vista.todas || root.vista == Vista.arriba;
+        triggered => { root.n = mod(root.n, 6); root.mueve = false; root.pulsa = false; root.vista = Vista.reposo; }
+    }
+
+    // Pasando rápido por la galería no se carga cada obra: recién cuando se frena
+    mira := Timer { interval: 170ms; running: false; triggered => { self.running = false; root.mostrar(root.g-n - 1); } }
+
+    // Recién cuando la ficha volvió a su lugar
+    despues := Timer { interval: 420ms; running: false; triggered => { self.running = false; if (root.pide == 1) { root.ocultar(root.n); } else { root.quitar(root.n); } } }
+
+    // Fuera de la lista completa, las ocultas se vuelven a guardar
+    changed atras => { if (root.atras != Vista.todas && root.atras != Vista.opciones) { root.ver-ocultas(false); } }
+
+    function lleva(hasta: int) {
+        root.n = root.mover(root.n, hasta);
+        if (root.n > 5) { root.vista = Vista.todas; }
+    }
+
+    function abre-app() { root.antes = root.vista; toque.running = true; root.vista = Vista.abierta; lanza.running = true; }
+
+    teclas := FocusScope {
+        key-pressed(e) => {
+            quieta.restart();
+            if (root.vista == Vista.nada) { return accept; }
+            // OK mantenido: sólo vale sobre una app, y una vez
+            if (e.repeat && e.text == Key.Return) {
+                if (root.pulsa && !root.elegida.grupo) {
+                    root.pulsa = false;
+                    root.mirar-app(root.n);
+                    root.o-n = 0;
+                    root.desde-donde = root.vista;
+                    root.vista = Vista.opciones;
+                }
+                return accept;
+            }
+            root.pulsa = false;
+            if (root.vista == Vista.reposo) { root.vista = Vista.inicio; return accept; }
+            if (root.vista == Vista.abierta) { if (e.text == Key.Back || e.text == Key.Escape) { root.volver(); } return accept; }
+            if (root.vista == Vista.arriba) {
+                if (e.text == Key.RightArrow) { if (mod(root.t-n, 4) < 3) { root.t-n += 1; } }
+                else if (e.text == Key.LeftArrow) { if (mod(root.t-n, 4) > 0) { root.t-n -= 1; } }
+                else if (e.text == Key.UpArrow) { if (root.t-n > 3) { root.t-n -= 4; } }
+                else if (e.text == Key.DownArrow) { if (root.t-n < 4) { root.t-n += 4; } else { root.vista = Vista.inicio; } }
+                else if (e.text == Key.Escape) { root.vista = Vista.inicio; }
+                else if (e.text == Key.Return) {
+                    if (root.t-n == 2) { root.apagar-en(); }
+                    else if (root.t-n == 3) { root.apagar(); }
+                    else if (root.t-n == 4) { root.abre-arte(); root.g-n = root.obra + 1; root.vista = Vista.arte; }
+                    else if (root.t-n == 5) { root.vista = Vista.reposo; }
+                    else if (root.t-n == 6) { root.l-n = 0; root.vista = Vista.limpieza; }
+                    else { root.abre-app(); }
+                }
+                return accept;
+            }
+            if (root.vista == Vista.arte) {
+                if (e.text == Key.RightArrow) { if (root.g-n < root.miniaturas.length) { root.g-n += 1; mira.restart(); mira.running = true; } }
+                else if (e.text == Key.LeftArrow) { if (root.g-n > 0) { root.g-n -= 1; if (root.g-n > 0) { mira.restart(); mira.running = true; } } }
+                else if (e.text == Key.Return && root.g-n == 0) { root.cambiar-por-dia(); }
+                else if (e.text == Key.Return) { mira.running = false; root.elegir(root.g-n - 1); root.vista = Vista.inicio; }
+                else { mira.running = false; root.mostrar(root.obra); root.vista = Vista.inicio; }
+                return accept;
+            }
+            if (root.vista == Vista.limpieza) {
+                if (e.text == Key.DownArrow) { if (root.l-n < root.frenos.length - 1) { root.l-n += 1; } }
+                else if (e.text == Key.UpArrow) { if (root.l-n > 0) { root.l-n -= 1; } }
+                else if (e.text == Key.Return) { root.limpiar(root.l-n); }
+                else { root.vista = Vista.arriba; }
+                return accept;
+            }
+            if (root.vista == Vista.opciones) {
+                if (e.text == Key.DownArrow) { if (root.o-n < root.ops.length - 1) { root.o-n += 1; } }
+                else if (e.text == Key.UpArrow) { if (root.o-n > 0) { root.o-n -= 1; } }
+                else {
+                    if (e.text == Key.Return) {
+                        root.pide = root.ops[root.o-n].q;
+                        if (root.pide == 0) { root.mueve = true; } else { despues.running = true; }
+                    }
+                    root.vista = root.desde-donde;
+                }
+                return accept;
+            }
+            // Mientras se acomoda lo anterior no se elige otra
+            if (despues.running) { return accept; }
+            if (root.mueve) {
+                if (e.text == Key.RightArrow) { if (mod(root.n, 6) < 5) { root.lleva(root.n + 1); } }
+                else if (e.text == Key.LeftArrow) { if (mod(root.n, 6) > 0) { root.lleva(root.n - 1); } }
+                else if (e.text == Key.DownArrow) { root.lleva(root.n + 6); }
+                else if (e.text == Key.UpArrow) { if (root.n > 5) { root.lleva(root.n - 6); } }
+                else { root.mueve = false; }
+                return accept;
+            }
+            if (e.text == Key.RightArrow) {
+                if (mod(root.n, 6) < 5 && root.n + 1 < root.orden.length) { root.n += 1; }
+            } else if (e.text == Key.LeftArrow) {
+                if (mod(root.n, 6) > 0) { root.n -= 1; }
+            } else if (e.text == Key.DownArrow) {
+                if (floor(root.n / 6) < root.filas - 1) { root.n = min(root.n + 6, root.orden.length - 1); root.vista = Vista.todas; }
+            } else if (e.text == Key.UpArrow) {
+                if (root.n > 5) { root.n -= 6; }
+                else if (root.vista == Vista.todas) { root.vista = Vista.inicio; }
+                else { root.mirar-panel(); root.vista = Vista.arriba; }
+            } else if (e.text == Key.Return) {
+                // Se abre al soltar: si se mantiene, son las opciones
+                root.pulsa = true;
+            } else if (e.text == Key.Back || e.text == Key.Escape) {
+                if (root.vista == Vista.todas) { root.n = mod(root.n, 6); root.vista = Vista.inicio; }
+                else { root.vista = Vista.reposo; }
+            } else { return reject; }
+            accept
+        }
+        key-released(e) => {
+            if (e.text == Key.Return && root.pulsa) {
+                root.pulsa = false;
+                if (root.elegida.grupo) { root.vista = Vista.todas; root.ver-ocultas(!root.viendo); }
+                else { root.abre-app(); }
+            }
+            accept
+        }
+    }
+}

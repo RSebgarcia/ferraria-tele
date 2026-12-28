@@ -1,0 +1,31 @@
+[package]
+name = "ferraria-tele"
+version = "0.0.4"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+
+# Los de la tele: aparte, para poder correr las pruebas en la PC
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+# El motor FemtoVG no viene con Slint para Android: va directo, y por eso con la version clavada
+i-slint-renderer-femtovg = { version = "=1.19.1", default-features = false, features = ["opengl"] }
+android-activity = { version = "0.6", features = ["native-activity"] }
+jni = "0.21"
+libc = "0.2"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

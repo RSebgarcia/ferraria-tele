@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="apagador">Permite que los botones Apagar y Apagar en funcionen. No lee la pantalla ni lo que apretás.</string>
+</resources>
