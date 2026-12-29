@@ -1,65 +1,54 @@
 # Ferraria para la tele
 
-Prueba (0.0.8) de una pantalla de inicio para televisores con Android, en Rust y Slint. Muestra un cuadro, la
-hora y las apps instaladas. Puede ser el inicio de la tele.
+Una pantalla de inicio para televisores con Android: un cuadro, la hora y tus apps. Sin publicidad ni recomendaciones.
 
-- `ui/app.slint`: la pantalla y sus transiciones. Referencia: `D:\09_Personal\OptimizeTV\maqueta`.
-- `src/plataforma.rs`: el puente con Android. Dibuja con OpenGL ES y FemtoVG, porque Skia (el motor que Slint trae para
-  Android) no se publica para 32 bits, que es lo que usa la tele.
-- `src/android.rs`: qué apps hay y cómo abrirlas.
-- `bash armar.sh`: deja `target/ferraria-tele.apk`. Las herramientas están en `D:\08_Apps\Android`.
+![El inicio, con un cuadro de Van Gogh de fondo, el reloj arriba y una fila de apps abajo](docs/img/inicio.jpg)
 
-- `src/clima.rs`: el clima, de Open-Meteo, con la ciudad de la zona horaria (`cargo test`).
-- `src/tele.rs`: junta todo, y recuerda la obra y la lista de apps.
+**[Bajar la última versión](https://github.com/RSebgarcia/ferraria-tele/releases/latest)** ·
+**[Cómo conectarse a la tele](docs/conectar-la-tele.md)**
 
-Control: flechas para moverse, OK abre, Abajo muestra todas las apps, Arriba baja el día (HDMI, obra, reposo, limpieza),
-Volver deja sólo la obra.
+## Qué hace
 
-Apagar y Apagar en usan un servicio de accesibilidad (`android/java/Apagador.java`), que no lee la pantalla ni las teclas.
-El permiso lo da la persona: Ajustes, Preferencias del dispositivo, Accesibilidad, "Ferraria: apagar la tele".
+- Muestra un cuadro distinto cuando quieras, y los paneles toman sus colores.
+- Tus apps a una flecha de distancia. Manteniendo OK sobre una, la movés, la ocultás o la desinstalás.
+- Arriba, el clima, las entradas HDMI, apagar la tele ahora o más tarde, y limpieza de lo que quedó abierto.
+- Un reposo con la obra y el reloj, después de los minutos que elijas.
 
-Si Android detiene la app a la fuerza (`am force-stop`, o "Forzar detención" en Ajustes), le saca ese permiso. No usarlo al probar.
+Se acomoda desde la PC, arrastrando las cosas sobre la misma pantalla que vas a ver en la tele:
 
-Mantener OK sobre una app abre sus opciones: moverla, ocultarla o desinstalarla (la tele pregunta antes). Las que vienen con la
-tele no se desinstalan. El orden y lo oculto están en `src/estante.rs`, con sus pruebas (`cargo test`).
+![El editor, con la pantalla de la tele al medio y los ajustes a la derecha](docs/img/editor.jpg)
 
-## Ser el inicio de la tele
+También podés elegir entre 1161 cuadros de uso libre de la National Gallery of Art de Washington:
 
-`bash inicio.sh <direccion:puerto>` hace que el botón de inicio abra Ferraria; con `projectivy` al final, vuelve a Projectivy.
-Además de elegirla, prende o apaga el servicio de accesibilidad de Projectivy, que atrapa el botón. Projectivy queda instalado
-sin correr: si Ferraria fallara, es el otro inicio que tiene Android. `android/java/Pantalla.java` distingue el botón de inicio
-(siempre a la pantalla principal) de volver de una app (a donde estabas).
+![La hoja de obras del editor, con doce cuadros de Monet y los temas para buscar](docs/img/obras.jpg)
 
-## Para otra persona
+## Cómo se instala
 
-`bash armar-descarga.sh` deja `target/ferraria-tele-<version>.zip` con el editor, la app, ADB, las licencias y `LEEME.txt`, que es
-la guía. La hoja "Instalar" del editor (`editor/src/instalar.rs`) mira qué tele es, instala o actualiza, la deja como inicio y
-permite volver al de antes, que queda anotado en `inicio-de-antes.json`. Antes de cada cambio mira que no haya un video andando.
-El permiso para apagar lo da la persona en la tele.
+Hace falta una PC con Windows 10 u 11 y una tele con Android TV o Google TV, Android 8 o más nuevo, en la misma red.
 
-La llave que firma la app (`D:\08_Apps\Android\llave-tele.jks`) no está en el proyecto. Sin esa misma llave, las teles que ya la
-tienen no aceptan actualizarse: hay que guardar una copia.
+1. Bajá el `.zip` de la [última versión](https://github.com/RSebgarcia/ferraria-tele/releases/latest) y descomprimilo entero.
+2. Prendé la depuración en la tele. Está explicado con fotos en [Cómo conectarse a la tele](docs/conectar-la-tele.md).
+3. Abrí "Editor de la tele", escribí la dirección de la tele y seguí la hoja "Instalar".
 
-## El editor, en la PC
+El programa no está firmado, así que Windows va a avisar que no lo conoce. Se abre con "Más información" y "Ejecutar de todas formas".
 
-`editor/` es un programa de Windows que muestra esta misma pantalla (usa el mismo `ui/app.slint`) y deja arrastrar, agrandar,
-transparentar, ordenar el menú de arriba y acomodar el reposo. `bash poner-editor.sh` deja en
-`D:\08_Apps\Editor de la tele` lo que armó `armar-descarga.sh`.
+Tu inicio de siempre no se borra. El botón "Volver al inicio de antes" lo repone.
 
-Habla con la tele por ADB: copia `diseno.json` a la carpeta de la app, que lo mira cada dos segundos. Con la depuración por USB
-apagada en la tele no puede enviar, pero lo ya enviado queda. Los límites de cada valor están en `src/diseno.rs`.
+## Qué conviene saber
 
-La hoja "Obras" busca entre 1161 cuadros apaisados y de uso libre de la National Gallery of Art de Washington (datos CC0,
-`editor/arte/armar-catalogo.py`; títulos en inglés). Al elegir uno se lo recorta a 1280x720, se sacan de él los colores de los
-paneles y se manda a la tele, donde queda guardado: después no hace falta internet ni la PC. Entran hasta 40. La lista viaja en
-`obras.json` y los cuadros en `obras/`; el formato está en `src/obras.rs`, y la búsqueda y los colores en `editor/src/museo.rs`.
+- Se probó en una sola tele, una TCL con Android 11 y 1 GB de memoria. En otras marcas puede haber diferencias.
+- Algunas teles no dejan cambiar el botón de inicio. El editor te avisa, y Ferraria se abre desde la lista de apps.
+- Las teles que sólo ofrecen depuración inalámbrica con código de vinculación todavía no se pueden conectar con el editor.
+- No junta datos ni tiene cuentas. El clima sale de Open-Meteo, por la ciudad de la zona horaria, y los cuadros se bajan del museo.
+- El permiso de accesibilidad es opcional y sólo sirve para apagar la tele. No lee la pantalla ni las teclas.
 
-Lo que la tele no deja hacer a una app común es inhabilitar otras: la página de la cuenta de TCL sólo ofrece detenerla.
+Si algo no anda en tu tele, contalo en [Issues](https://github.com/RSebgarcia/ferraria-tele/issues) con la marca, la versión de Android y
+el mensaje que muestra el editor.
 
-## Medido en la tele (TCL, 1 GB, 28/12/2026)
+## Con qué está hecha
 
-- Unos 60 cuadros por segundo en las animaciones, con algún cuadro suelto tarde. Peor caso: 47 al pasar a HDMI.
-- Con los paneles transparentes y agrandados, entre 45 y 60.
-- Memoria: 65 MB adelante, 49 MB detrás de otra app. Projectivy, de fondo, 57 a 59.
-- Abre en 1,2 segundos; recién instalada, hasta 4.
-- Cerrar lo que quedó abierto liberó 20 MB.
+Rust y [Slint](https://slint.dev). Nació de [Ferraria](https://github.com/RSebgarcia/ferraria), un escritorio para Windows hecho por gusto.
+Cómo está armada y cómo compilarla: [docs/desarrollo.md](docs/desarrollo.md).
+
+Licencia [GPL 3](LICENSE), sin garantía. Las letras son Google Sans Flex (OFL) y los íconos, Material Symbols (Apache 2). Las obras son de
+dominio público. Los nombres y logos de las apps son de sus dueños.
