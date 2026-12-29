@@ -14,7 +14,7 @@ python -c "
 import zipfile,sys
 with zipfile.ZipFile(sys.argv[1],'a') as z: z.write(sys.argv[2],'lib/armeabi-v7a/libferraria_tele.so',zipfile.ZIP_STORED); z.write(sys.argv[3],'classes.dex',zipfile.ZIP_DEFLATED)" "$O/base.apk" target/armv7-linux-androideabi/release/libferraria_tele.so "$O/classes.dex"
 "$T/zipalign" -f -p 4 "$O/base.apk" "$O/alineada.apk"
-# Llave de pruebas de esta PC, fuera del proyecto. Una versión pública llevaría otra.
+# La llave que firma la app, fuera del proyecto. Con otra, las teles que ya la tienen no aceptan actualizarse.
 [ -f "$LLAVE" ] || "$J/keytool" -genkeypair -keystore "$LLAVE" -storepass android -keypass android -alias pruebas -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Ferraria pruebas" >/dev/null 2>&1
 "$J/java" -jar "$T/lib/apksigner.jar" sign --ks "$LLAVE" --ks-pass pass:android --out target/ferraria-tele.apk "$O/alineada.apk"
 ls -l target/ferraria-tele.apk target/armv7-linux-androideabi/release/libferraria_tele.so | awk '{print $5/1048576 " MB", $NF}'

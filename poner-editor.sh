@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Arma el editor de la PC y lo deja en su carpeta, con el adb que necesita al lado: bash poner-editor.sh
+# Pone en su carpeta de esta PC el editor que dejó armar-descarga.sh, sin tocar lo guardado: bash poner-editor.sh
 set -euo pipefail
-cd "$(dirname "$0")"; . ./entorno.sh
-D="D:/08_Apps/Editor de la tele"; P=D:/09_Personal/OptimizeTV/adb/platform-tools
-cargo build --release -p ferraria-tele-editor
+cd "$(dirname "$0")"
+D="D:/08_Apps/Editor de la tele"
 mkdir -p "$D"
-cp target/release/ferraria-tele-editor.exe "$D/Editor de la tele.exe"
-cp "$P/adb.exe" "$P/AdbWinApi.dll" "$P/AdbWinUsbApi.dll" "$D/"
+cp -r "target/descarga/Ferraria para la tele/." "$D/"

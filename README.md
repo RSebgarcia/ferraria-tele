@@ -1,6 +1,6 @@
 # Ferraria para la tele
 
-Prueba (0.0.7) de una pantalla de inicio para televisores con Android, en Rust y Slint. Muestra un cuadro, la
+Prueba (0.0.8) de una pantalla de inicio para televisores con Android, en Rust y Slint. Muestra un cuadro, la
 hora y las apps instaladas. Puede ser el inicio de la tele.
 
 - `ui/app.slint`: la pantalla y sus transiciones. Referencia: `D:\09_Personal\OptimizeTV\maqueta`.
@@ -30,11 +30,21 @@ Además de elegirla, prende o apaga el servicio de accesibilidad de Projectivy, 
 sin correr: si Ferraria fallara, es el otro inicio que tiene Android. `android/java/Pantalla.java` distingue el botón de inicio
 (siempre a la pantalla principal) de volver de una app (a donde estabas).
 
+## Para otra persona
+
+`bash armar-descarga.sh` deja `target/ferraria-tele-<version>.zip` con el editor, la app, ADB, las licencias y `LEEME.txt`, que es
+la guía. La hoja "Instalar" del editor (`editor/src/instalar.rs`) mira qué tele es, instala o actualiza, la deja como inicio y
+permite volver al de antes, que queda anotado en `inicio-de-antes.json`. Antes de cada cambio mira que no haya un video andando.
+El permiso para apagar lo da la persona en la tele.
+
+La llave que firma la app (`D:\08_Apps\Android\llave-tele.jks`) no está en el proyecto. Sin esa misma llave, las teles que ya la
+tienen no aceptan actualizarse: hay que guardar una copia.
+
 ## El editor, en la PC
 
 `editor/` es un programa de Windows que muestra esta misma pantalla (usa el mismo `ui/app.slint`) y deja arrastrar, agrandar,
-transparentar, ordenar el menú de arriba y acomodar el reposo. `bash poner-editor.sh` lo arma y lo deja en
-`D:\08_Apps\Editor de la tele`.
+transparentar, ordenar el menú de arriba y acomodar el reposo. `bash poner-editor.sh` deja en
+`D:\08_Apps\Editor de la tele` lo que armó `armar-descarga.sh`.
 
 Habla con la tele por ADB: copia `diseno.json` a la carpeta de la app, que lo mira cada dos segundos. Con la depuración por USB
 apagada en la tele no puede enviar, pero lo ya enviado queda. Los límites de cada valor están en `src/diseno.rs`.

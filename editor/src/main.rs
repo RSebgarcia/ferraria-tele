@@ -5,6 +5,7 @@
 mod apps;
 #[path = "../../src/diseno.rs"]
 mod diseno;
+mod instalar;
 mod museo;
 #[path = "../../src/obras.rs"]
 mod obras;
@@ -23,6 +24,8 @@ use std::time::Duration;
 
 const NO_ESTA: &str =
     "La tele no responde. Fijate que esté prendida y que la dirección sea la suya.";
+const PERMISO: &str =
+    "La tele pregunta si dejás que esta PC la maneje. Marcá la opción de permitir siempre, aceptá con el control y probá de nuevo.";
 const LEJOS: &str = "/sdcard/Android/data/com.rsebgarcia.ferraria.tele/files";
 
 /// Todo lo del editor queda al lado del programa
@@ -50,7 +53,9 @@ fn adb(que: &[&str]) -> Result<String, String> {
         .args(que)
         .creation_flags(0x0800_0000)
         .output()
-        .map_err(|_| "Falta adb.exe al lado del editor.".to_string())?;
+        .map_err(|_| {
+            "Falta adb.exe al lado del editor. Descomprimí la carpeta entera.".to_string()
+        })?;
     if s.status.success() {
         Ok(String::from_utf8_lossy(&s.stdout).into())
     } else {
@@ -71,15 +76,18 @@ fn conectar(direccion: &str) -> Result<String, String> {
     };
     // ADB espera casi un minuto a una tele apagada: antes se prueba si hay alguien
     TcpStream::connect_timeout(&lugar, Duration::from_secs(3)).map_err(|_| NO_ESTA)?;
-    // Una conexión vieja puede figurar bien y estar cortada
-    let r = adb(&["connect", &d])?;
-    if r.contains("connected to") && adb(&["-s", &d, "shell", "true"]).is_ok() {
-        return Ok(d);
-    }
-    let _ = adb(&["disconnect", &d]);
-    if adb(&["connect", &d])?.contains("connected to") && adb(&["-s", &d, "shell", "true"]).is_ok()
-    {
-        return Ok(d);
+    // Una conexión vieja puede figurar bien y estar cortada: se prueba dos veces
+    for vez in 0..2 {
+        let r = adb(&["connect", &d])?;
+        match adb(&["-s", &d, "shell", "true"]) {
+            Ok(_) => return Ok(d),
+            // Falta que la persona acepte en la tele. Reconectar haría la pregunta otra vez.
+            Err(e) if e.contains("unauthorized") || r.contains("authenticate") => {
+                return Err(PERMISO.into())
+            }
+            Err(_) if vez == 0 => drop(adb(&["disconnect", &d])),
+            Err(_) => {}
+        }
     }
     Err(NO_ESTA.into())
 }
@@ -388,7 +396,53 @@ fn decir(ui: &Editor, que: &str, mal: bool) {
     ui.set_mal(mal);
 }
 
+/// Lo que se sabe de la tele, para la hoja de instalar
+fn poner_tele(ui: &Editor, t: &instalar::Tele) {
+    let mal = t.pero();
+    ui.set_tele_vista(TeleVista {
+        hay: true,
+        sirve: mal.is_none(),
+        modelo: t.modelo.as_str().into(),
+        android: format!("Android {}", t.android).into(),
+        version: t.version.as_str().into(),
+        al_dia: t.al_dia(),
+        es_inicio: t.es_inicio(),
+        puede_apagar: t.puede_apagar(),
+    });
+    if let Some(m) = mal {
+        decir(ui, m, true);
+    }
+}
+
+/// La ventana mide 1640 por 880. En una pantalla más chica se dibuja todo más chico.
+fn escala(ppp: f32, ancho: f32, alto: f32) -> Option<f32> {
+    let entra = (ancho / 1640.0).min(alto / 880.0);
+    (entra > 0.0 && entra < ppp).then_some(entra)
+}
+
+fn achicar_si_no_entra() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetProcessDpiAwarenessContext(cual: isize) -> i32;
+        fn GetDpiForSystem() -> u32;
+        fn GetSystemMetrics(cual: i32) -> i32;
+    }
+    // -4: cada monitor con su escala, lo mismo que pide winit. 16 y 17: lo que entra en una ventana maximizada.
+    let (ppp, w, h) = unsafe {
+        SetProcessDpiAwarenessContext(-4);
+        (
+            GetDpiForSystem(),
+            GetSystemMetrics(16),
+            GetSystemMetrics(17),
+        )
+    };
+    if let Some(e) = escala(ppp as f32 / 96.0, w as f32, h as f32) {
+        std::env::set_var("SLINT_SCALE_FACTOR", e.to_string());
+    }
+}
+
 fn main() {
+    achicar_si_no_entra();
     let ui = Editor::new().unwrap();
     let fabrica = ui.get_d();
     // Lo que tiene la tele, hasta donde se sabe
@@ -689,6 +743,75 @@ fn main() {
         });
     });
 
+    ui.set_version(instalar::VERSION.into());
+    let w = ui.as_weak();
+    ui.on_instalar(move |que| {
+        let ui = w.unwrap();
+        ui.set_ocupado(true);
+        ui.set_haciendo(que);
+        decir(&ui, "", false);
+        let dir = ui.get_direccion().to_string();
+        let (w, habia) = (w.clone(), !ui.get_tele_vista().version.is_empty());
+        std::thread::spawn(move || {
+            let r = match que {
+                1 => instalar::poner(&dir),
+                2 => instalar::ser_inicio(&dir),
+                3 => instalar::abrir_permiso(&dir),
+                4 => instalar::volver(&dir),
+                _ => instalar::mirar(&dir),
+            };
+            // Si algo salió mal a mitad de camino, que se vea cómo quedó
+            let queda = match &r {
+                Err(_) if que > 0 => instalar::mirar(&dir).ok(),
+                r => r.clone().ok(),
+            };
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                ui.set_ocupado(false);
+                match &queda {
+                    Some(t) => {
+                        let _ = std::fs::write(al_lado("tele.txt"), dir.trim());
+                        poner_tele(&ui, t);
+                    }
+                    None => ui.set_tele_vista(Default::default()),
+                }
+                match r {
+                    Err(e) => decir(&ui, &e, true),
+                    Ok(_) if que == 1 => {
+                        if !habia {
+                            ui.invoke_tele_nueva();
+                        }
+                        decir(&ui, "Instalada. Ya la abrí en la tele.", false);
+                    }
+                    Ok(_) if que == 2 => {
+                        decir(&ui, "Listo. El botón de inicio abre Ferraria.", false)
+                    }
+                    Ok(_) if que == 4 => decir(&ui, "Listo. Volvió el inicio de antes.", false),
+                    Ok(_) => {}
+                }
+            });
+        });
+    });
+    // Recién instalada tiene todo de fábrica
+    let w = ui.as_weak();
+    ui.on_tele_nueva(move || {
+        let ui = w.unwrap();
+        ui.invoke_obras_mandadas(obras::a_texto(&obras::de_fabrica()).into());
+        ui.invoke_anotado("".into());
+    });
+    let w = ui.as_weak();
+    ui.on_acomodar(move || {
+        let ui = w.unwrap();
+        ui.set_hoja(0);
+        ui.set_ocupado(true);
+        decir(&ui, "", false);
+        // Las apps de esta tele, para verlas en el inicio
+        traer(w.clone(), ui.get_direccion().into(), false, |ui, r| {
+            if let Err(e) = r {
+                decir(ui, &e, true);
+            }
+        });
+    });
+
     // Arranca con lo último que se editó acá; si no hay, con lo que tenga la tele
     let borrador = std::fs::read_to_string(al_lado("borrador.json")).ok();
     let habia = borrador
@@ -696,7 +819,9 @@ fn main() {
         .map(|d| ui.set_d(d))
         .is_some();
     poner_lista(&ui);
-    if !ui.get_direccion().is_empty() {
+    if ui.get_direccion().is_empty() {
+        ui.set_hoja(5);
+    } else {
         ui.set_ocupado(true);
         traer(
             ui.as_weak(),
@@ -766,6 +891,15 @@ mod tests {
         let d = diseno::de_texto(&diseno::a_texto(&d), base()).unwrap();
         assert_eq!((d.hora_x, d.apps_cols, d.opaco), (0.25, 4, 0.65));
         assert_eq!(d.menu.iter().collect::<Vec<_>>(), [7, 2]);
+    }
+
+    #[test]
+    fn entra_en_pantallas_chicas() {
+        assert_eq!(escala(1.0, 1920.0, 1017.0), None);
+        assert_eq!(escala(1.0, 1640.0, 880.0), None);
+        let e = escala(1.25, 1920.0, 1000.0).unwrap();
+        assert!(e * 880.0 <= 1000.0 && e > 1.1);
+        assert!(escala(1.0, 1366.0, 705.0).unwrap() * 880.0 <= 705.1);
     }
 
     #[test]

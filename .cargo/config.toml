@@ -1,0 +1,3 @@
+# El editor lleva adentro lo de Visual C++: en otra PC puede no estar
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

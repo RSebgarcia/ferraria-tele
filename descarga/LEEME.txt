@@ -1,0 +1,45 @@
+FERRARIA PARA LA TELE
+
+Una pantalla de inicio para televisores con Android: un cuadro, la hora y tus apps.
+Con este programa la instalás en la tele y la acomodás a tu gusto.
+
+
+Qué hace falta
+
+- Una PC con Windows 10 u 11.
+- Una tele con Android TV o Google TV, Android 8 o más nuevo.
+- Las dos en la misma red.
+
+
+Cómo se instala
+
+1. Descomprimí la carpeta entera, por ejemplo en Documentos. Adentro del .zip no funciona.
+2. Abrí "Editor de la tele". Windows puede avisar que no conoce el programa, porque no está
+   firmado. Para abrirlo: Más información, Ejecutar de todas formas.
+3. La hoja "Instalar" explica qué prender en la tele. Se hace una sola vez.
+4. Escribí la dirección de la tele y tocá Conectar. La tele pregunta si permitís esta PC: aceptá.
+5. Tocá "Instalar en esta tele". Se abre sola.
+6. Si te gusta, tocá "Que sea el inicio de la tele". Si no, no cambia nada.
+
+El permiso para apagar la tele es opcional. Lo das vos en la tele.
+
+
+Cómo se vuelve atrás
+
+En la hoja "Instalar", tocá "Volver al inicio de antes". Después, si querés, desinstalá Ferraria
+desde los ajustes de la tele, como cualquier app.
+
+
+Qué conviene saber
+
+- Se probó en una sola tele, una TCL con Android 11. En otras marcas puede haber diferencias.
+- Algunas teles no dejan cambiar el botón de inicio. En ese caso el programa te avisa, y
+  Ferraria se abre desde la lista de apps.
+- El clima sale de Open-Meteo, por la ciudad de la zona horaria de la tele. Los cuadros que
+  elijas se bajan de la National Gallery of Art de Washington. No se manda nada tuyo.
+- Con la depuración prendida, la tele acepta órdenes de las PC que autorizaste. Apagala cuando
+  termines.
+
+
+Es software libre (GPL 3), sin garantía. Si te lo pasaron, podés pedir el código a quien te lo dio.
+Las licencias de todo lo que incluye están en la carpeta "licencias".
