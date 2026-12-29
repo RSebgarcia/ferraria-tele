@@ -36,7 +36,7 @@ Tu inicio de siempre no se borra. El botón "Volver al inicio de antes" lo repon
 
 ## Qué conviene saber
 
-- Se probó en una sola tele, una TCL con Android 11 y 1 GB de memoria. En otras marcas puede haber diferencias.
+- Se probó en una TCL y una Philips, las dos con Android 11. En otras puede haber diferencias: [Teles probadas](docs/teles-probadas.md).
 - Algunas teles no dejan cambiar el botón de inicio. El editor te avisa, y Ferraria se abre desde la lista de apps.
 - Las teles que sólo ofrecen depuración inalámbrica con código de vinculación todavía no se pueden conectar con el editor.
 - No junta datos ni tiene cuentas. El clima sale de Open-Meteo, por la ciudad de la zona horaria, y los cuadros se bajan del museo.
