@@ -6,7 +6,11 @@ mod android;
 #[cfg(target_os = "android")]
 mod apps;
 mod clima;
+#[cfg(target_os = "android")]
+mod diseno;
 mod estante;
+#[cfg(target_os = "android")]
+mod obras;
 #[cfg(target_os = "android")]
 mod plataforma;
 #[cfg(target_os = "android")]

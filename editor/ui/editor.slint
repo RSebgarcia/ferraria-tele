@@ -1,0 +1,651 @@
+// El editor de la pantalla de la tele. Al medio está el inicio de verdad, el mismo archivo que usa la tele.
+import { Inicio, Diseno, Caja, Vista, App, Dia } from "../../ui/app.slint";
+
+export { Diseno, Vista, App, Dia }
+
+export struct Prueba { chica: image, nombre: string }
+
+// Un cuadro del museo en la lista de resultados
+export struct Carta { foto: image, titulo: string, autor: string, lista: bool, esta: bool }
+
+global Tono {
+    in-out property <color> acento: #f0c98b;
+    in-out property <color> sobre: #141b1a;
+    out property <color> fondo: #121414;
+    out property <color> panel: #1b1e1e;
+    out property <color> pieza: #2a2e2e;
+    out property <color> pasa: #343939;
+    out property <color> t: #f1eee6;
+    out property <color> m: #b0afa7;
+}
+
+component Rotulo inherits Text {
+    color: Tono.t;
+    font-size: 18px;
+    font-weight: 700;
+    vertical-alignment: center;
+    height: 30px;
+}
+
+// Un renglón: nombre a la izquierda, control a la derecha
+component Renglon inherits Rectangle {
+    in property <string> nombre;
+    height: 40px;
+    Text { x: 0; text: nombre; color: Tono.t; font-size: 15px; vertical-alignment: center; height: 100%; }
+    @children
+}
+
+component Anillo {
+    in property <bool> ver;
+    in property <length> r: 10px;
+    Rectangle {
+        x: -3px; y: -3px; width: root.width + 6px; height: root.height + 6px;
+        border-radius: r + 3px;
+        border-width: ver ? 2px : 0px;
+        border-color: Tono.t;
+    }
+}
+
+component Llave {
+    in property <bool> si;
+    in property <string> nombre;
+    callback cambiar();
+    width: 44px;
+    height: 26px;
+    accessible-role: switch;
+    accessible-label: nombre;
+    accessible-checked: si;
+    accessible-action-default => { cambiar(); }
+    forward-focus: f;
+    Rectangle {
+        border-radius: 13px;
+        background: si ? Tono.acento : ta.has-hover ? Tono.pasa : Tono.pieza;
+        animate background { duration: 180ms; easing: ease-out; }
+        Rectangle {
+            x: si ? 21px : 3px; y: 3px; width: 20px; height: 20px; border-radius: 10px;
+            background: si ? Tono.sobre : Tono.m;
+            animate x { duration: 220ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        }
+        Anillo { ver: f.has-focus; r: 13px; }
+    }
+    f := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { cambiar(); return accept; } reject }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { cambiar(); } }
+}
+
+component Regla {
+    in property <float> valor;
+    in property <float> de;
+    in property <float> a;
+    in property <string> nombre;
+    callback empieza();
+    callback poner(float);
+    property <float> p: clamp((valor - de) / max(0.001, a - de), 0, 1);
+    height: 30px;
+    accessible-role: slider;
+    accessible-label: nombre;
+    accessible-value: round(valor * 100);
+    forward-focus: f;
+    function va(x: length) { poner(de + (a - de) * clamp((x - 9px) / (self.width - 18px), 0, 1)); }
+    Rectangle { x: 0; y: 12px; width: 100%; height: 6px; border-radius: 3px; background: Tono.pieza; }
+    Rectangle { x: 0; y: 12px; width: 9px + (parent.width - 18px) * p; height: 6px; border-radius: 3px; background: Tono.acento; }
+    Rectangle {
+        x: (parent.width - 18px) * p; y: 6px; width: 18px; height: 18px; border-radius: 9px; background: ta.has-hover || ta.pressed ? Tono.t : Tono.acento;
+        animate background { duration: 150ms; easing: ease-out; }
+        Anillo { ver: f.has-focus; r: 9px; }
+    }
+    f := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) { empieza(); poner(max(de, valor - 0.02)); return accept; }
+            if (e.text == Key.RightArrow) { empieza(); poner(min(a, valor + 0.02)); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { empieza(); va(self.mouse-x); } }
+        moved => { va(self.mouse-x); }
+    }
+}
+
+component RenglonRegla inherits Renglon {
+    in property <float> valor;
+    in property <float> de;
+    in property <float> a;
+    callback empieza();
+    callback poner(float);
+    Regla { x: 108px; width: parent.width - 160px; valor: valor; de: de; a: a; nombre: root.nombre; empieza => { empieza(); } poner(v) => { root.poner(v); } }
+    Text { x: parent.width - 44px; width: 44px; height: 100%; horizontal-alignment: right; vertical-alignment: center; text: round(min(valor, a) * 100) + "%"; color: Tono.m; font-size: 14px; }
+}
+
+component RenglonLlave inherits Renglon {
+    in property <bool> si;
+    callback cambiar();
+    Llave { x: parent.width - 44px; si: si; nombre: root.nombre; cambiar => { root.cambiar(); } }
+}
+
+component Boton {
+    in property <string> texto;
+    in property <bool> fuerte;
+    in property <bool> elegido;
+    in property <bool> puede: true;
+    in property <length> letra: 14px;
+    callback toca();
+    height: 32px;
+    min-width: 32px;
+    accessible-role: button;
+    accessible-label: texto;
+    accessible-enabled: puede;
+    accessible-action-default => { if (puede) { toca(); } }
+    forward-focus: f;
+    Rectangle {
+        border-radius: 10px;
+        background: fuerte || elegido ? Tono.acento : ta.has-hover && puede ? Tono.pasa : Tono.pieza;
+        opacity: puede ? 1 : 0.45;
+        animate background { duration: 160ms; easing: ease-out; }
+        t := Text { y: ta.pressed && puede ? 1px : 0px; width: 100%; height: 100%; text: texto; color: fuerte || elegido ? Tono.sobre : Tono.t; font-size: letra; font-weight: fuerte ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; }
+        Anillo { ver: f.has-focus; }
+    }
+    f := FocusScope {
+        focus-on-click: false;
+        enabled: puede;
+        key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { toca(); return accept; } reject }
+    }
+    ta := TouchArea { enabled: puede; mouse-cursor: puede ? pointer : default; clicked => { toca(); } }
+}
+
+component RenglonLado inherits Renglon {
+    in property <float> valor;
+    callback poner(float);
+    HorizontalLayout {
+        x: 84px; y: 4px; width: parent.width - 84px; height: 32px; spacing: 6px;
+        for q in [{ n: "Izquierda", v: 0.0 }, { n: "Centro", v: 0.5 }, { n: "Derecha", v: 1.0 }]: Boton {
+            texto: q.n; letra: 13px; elegido: abs(valor - q.v) < 0.004; horizontal-stretch: 1; toca => { root.poner(q.v); }
+        }
+    }
+}
+
+component RenglonPaso inherits Renglon {
+    in property <string> valor;
+    in property <bool> menos: true;
+    in property <bool> mas: true;
+    in property <length> ancho: 40px;
+    callback da(int);
+    Boton { x: parent.width - ancho - 72px; y: 4px; width: 32px; texto: "-"; letra: 18px; puede: menos; toca => { da(-1); } }
+    Text { x: parent.width - ancho - 36px; width: ancho; height: 100%; text: valor; color: Tono.t; font-size: 15px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    Boton { x: parent.width - 32px; y: 4px; width: 32px; texto: "+"; letra: 18px; puede: mas; toca => { da(1); } }
+}
+
+// Los seis lugares del borde, dibujados como la pantalla
+component RenglonLugar inherits Renglon {
+    in property <int> valor;
+    callback poner(int);
+    height: 82px;
+    Rectangle {
+        x: parent.width - 130px; y: 4px; width: 130px; height: 74px; border-radius: 10px; background: Tono.pieza;
+        for i in 6: lugar := Rectangle {
+            property <bool> es: i == valor;
+            x: 5px + mod(i, 3) * 41px; y: i < 3 ? 5px : 45px; width: 38px; height: 24px; border-radius: 6px;
+            background: es ? Tono.acento : t6.has-hover ? #4a5151 : #3a4040;
+            animate background { duration: 160ms; easing: ease-out; }
+            accessible-role: button;
+            accessible-label: root.nombre + ", lugar " + (i + 1);
+            accessible-action-default => { root.poner(i); }
+            t6 := TouchArea { mouse-cursor: pointer; clicked => { root.poner(i); } }
+        }
+    }
+}
+
+// Lo que se agarra sobre la vista: el cuerpo mueve, la esquina agranda
+component Agarre {
+    in property <Caja> caja;
+    in property <bool> abajo;
+    in property <bool> esquina-izq;
+    in property <bool> activo;
+    out property <bool> usando: cuerpo.pressed || esq.pressed;
+    callback empieza();
+    callback mover(length, length, length);
+    callback alto(length);
+    x: caja.x; y: caja.y; width: caja.w; height: caja.h;
+    Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: 14px; border-width: 2px; border-color: Tono.t;
+        opacity: usando ? 1 : cuerpo.has-hover || esq.has-hover ? 0.8 : 0;
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+    cuerpo := TouchArea {
+        mouse-cursor: self.pressed ? grabbing : grab;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { empieza(); } }
+        // Borde izquierdo al que se la llevó, y dónde está el puntero
+        moved => { mover(caja.x + self.mouse-x - self.pressed-x, caja.x + self.mouse-x, caja.y + self.mouse-y); }
+    }
+    Rectangle {
+        x: esquina-izq ? -9px : parent.width - 9px;
+        y: abajo ? -9px : parent.height - 9px;
+        width: 18px; height: 18px; border-radius: 9px;
+        background: Tono.acento; border-width: 3px; border-color: Tono.t;
+        esq := TouchArea {
+            x: -6px; y: -6px; width: 30px; height: 30px;
+            mouse-cursor: esquina-izq == abajo ? nwse-resize : nesw-resize;
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { empieza(); } }
+            property <length> py: caja.y + (abajo ? -15px : caja.h - 15px) + self.mouse-y;
+            moved => { root.alto(abajo ? caja.y + caja.h - self.py : self.py - caja.y); }
+        }
+    }
+}
+
+export component Editor inherits Window {
+    title: "Editor de la tele";
+    background: Tono.fondo;
+    default-font-family: "Google Sans Flex";
+    default-font-size: 15px;
+    width: 1640px;
+    height: 880px;
+
+    in-out property <Diseno> d <=> tele.d;
+    in property <[App]> apps <=> tele.apps;
+    in property <[int]> orden <=> tele.orden;
+    in property <[Dia]> dias <=> tele.dias;
+    in property <string> hora <=> tele.hora;
+    in property <string> fecha <=> tele.fecha;
+    in property <image> cuadro <=> tele.cuadro0;
+    in property <string> titulo <=> tele.titulo;
+    in property <string> autor <=> tele.autor;
+    in-out property <color> s <=> tele.s;
+    in-out property <color> s2 <=> tele.s2;
+    in-out property <color> a <=> tele.a;
+    in property <[Prueba]> pruebas;
+    in-out property <int> prueba;
+    // Las ocho opciones: primero las del menú, en su orden, y después las que no entran
+    in property <[int]> lista;
+    in-out property <string> direccion;
+    in property <string> dice;
+    in property <bool> mal;
+    in property <bool> ocupado;
+    in property <bool> sin-enviar;
+    in property <bool> hay-antes;
+    in-out property <int> hoja;
+
+    // El museo
+    in property <[Carta]> cartas;
+    in property <[string]> temas;
+    in-out property <int> tema: -1;
+    in-out property <string> busca;
+    in property <int> cuantas;
+    in-out property <int> hoja-m;
+    // Un cuadro abierto, para verlo detrás del inicio
+    in-out property <bool> mirando;
+    in property <bool> bajando;
+    in property <string> mira-titulo;
+    in property <string> mira-autor;
+    in property <bool> mira-esta;
+    in-out property <float> encuadre: 0.5;
+    in property <bool> llena;
+    property <int> hojas-m: max(1, ceil(cuantas / 12));
+
+    callback buscar();
+    callback mirar(int);
+    callback encuadrar();
+    callback sumar();
+    callback sacar(int);
+    callback cerrar-cuadro();
+    callback marca();
+    callback cambio();
+    callback deshacer();
+    callback de-fabrica();
+    callback traer();
+    callback enviar();
+    callback probar(int);
+    callback alternar(int);
+    callback llevar(int, int);
+    callback anotado(string);
+    callback obras-mandadas(string);
+    callback tomar-obras(string);
+    callback llego(string, bool);
+    in-out property <int> turno;
+
+    property <[string]> opciones: ["HDMI 1", "HDMI 2", "Apagar en", "Apagar", "Obra", "Reposo", "Limpieza", "Ajustes"];
+
+    changed d => { root.cambio(); }
+    init => { Tono.acento = root.a; Tono.sobre = root.s; }
+    changed a => { Tono.acento = root.a; Tono.sobre = root.s; }
+
+    pure function iman(x: float) -> float {
+        return x < 0.03 ? 0 : x > 0.97 ? 1 : abs(x - 0.5) < 0.025 ? 0.5 : x;
+    }
+    // Si el lugar está ocupado, los dos se cambian
+    function obra-a(l: int) {
+        if (l != root.d.obra-lugar) {
+            if (root.d.reloj-lugar == l && l >= 0) { root.d.reloj-lugar = root.d.obra-lugar; }
+            root.d.obra-lugar = l;
+        }
+    }
+    function reloj-a(l: int) {
+        if (l != root.d.reloj-lugar) {
+            if (root.d.obra-lugar == l && l >= 0) { root.d.obra-lugar = root.d.reloj-lugar; }
+            root.d.reloj-lugar = l;
+        }
+    }
+    pure function lugar-en(px: length, py: length) -> int {
+        return clamp(floor(px / (1280px / 3)), 0, 2) + (py < 360px ? 0 : 3);
+    }
+    function espera(paso: int) {
+        root.marca();
+        if (paso > 0) {
+            root.d.reposo-min = root.d.reposo-min < 1 ? 1 : root.d.reposo-min < 2 ? 2 : root.d.reposo-min < 3 ? 3 : root.d.reposo-min < 5 ? 5 : root.d.reposo-min < 10 ? 10 : root.d.reposo-min < 15 ? 15 : root.d.reposo-min < 30 ? 30 : 60;
+        } else {
+            root.d.reposo-min = root.d.reposo-min > 30 ? 30 : root.d.reposo-min > 15 ? 15 : root.d.reposo-min > 10 ? 10 : root.d.reposo-min > 5 ? 5 : root.d.reposo-min > 3 ? 3 : root.d.reposo-min > 2 ? 2 : root.d.reposo-min > 1 ? 1 : 0;
+        }
+    }
+
+    FocusScope {
+        key-pressed(e) => { if (e.modifiers.control && e.text == "z") { root.deshacer(); return accept; } reject }
+    }
+
+    HorizontalLayout {
+        x: 20px; y: 16px; height: 36px; width: 720px; spacing: 8px;
+        for q[i] in ["Inicio", "Todas las apps", "Menú de arriba", "Reposo", "Obras"]: Boton {
+            height: 36px; texto: q; letra: 15px; elegido: root.hoja == i; horizontal-stretch: 1; toca => { root.hoja = i; if (i == 4 && root.cuantas == 0) { root.buscar(); } }
+        }
+    }
+    Text {
+        x: 760px; y: 16px; width: 500px; height: 36px; horizontal-alignment: right; vertical-alignment: center;
+        text: root.hoja == 4 ? "National Gallery of Art, Washington. Obras de uso libre." : "Arrastrá para mover. El punto de la esquina cambia el tamaño.";
+        color: Tono.m; font-size: 14px;
+    }
+
+    marco := Rectangle {
+        x: 0; y: 68px; width: 1280px; height: 720px; clip: true;
+        tele := Inicio {
+            x: 0; y: 0; width: 1280px; height: 720px;
+            en-editor: true;
+            vista: root.hoja == 0 || root.hoja == 4 ? Vista.inicio : root.hoja == 1 ? Vista.todas : root.hoja == 2 ? Vista.arriba : Vista.reposo;
+            puede-apagar: true;
+            clima-icono: "\u{e81a}"; grados: "24°"; cielo: "Despejado";
+            memoria: "310 MB libres"; memoria-usada: 0.66; espacio: "2100 MB libres"; espacio-usado: 0.6;
+        }
+        if root.hoja < 3: Agarre {
+            caja: tele.caja-arriba;
+            esquina-izq: root.d.hora-x > 0.6;
+            empieza => { root.marca(); }
+            mover(x, px, py) => { root.d.hora-x = root.iman(clamp(x / max(1px, 1280px - tele.caja-arriba.w), 0, 1)); }
+            alto(h) => {
+                if (root.hoja == 2) { root.d.menu-esc = clamp(h / 356px, 0.8, tele.menu-tope); }
+                else { root.d.hora-esc = clamp(h / 78px, 0.7, 1.8); }
+            }
+        }
+        if root.hoja < 2: Agarre {
+            caja: tele.caja-abajo;
+            abajo: true;
+            esquina-izq: root.d.apps-x > 0.6;
+            empieza => { root.marca(); }
+            mover(x, px, py) => { if (1280px - tele.caja-abajo.w > 8px) { root.d.apps-x = root.iman(clamp(x / (1280px - tele.caja-abajo.w), 0, 1)); } }
+            alto(h) => { root.d.apps-esc = clamp(h / (tele.caja-abajo.h / min(root.d.apps-esc, tele.apps-tope)), 0.7, min(1.6, tele.apps-tope)); }
+        }
+        if root.hoja == 3: Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%;
+            for i in 6: Rectangle {
+                x: 12px + mod(i, 3) * 422px; y: i < 3 ? 12px : 588px; width: 412px; height: 120px;
+                border-radius: 14px; border-width: 2px; border-color: Tono.t; background: #00000040;
+                opacity: ag-obra.usando || ag-reloj.usando ? 0.55 : 0;
+                animate opacity { duration: 200ms; easing: ease-out; }
+            }
+            ag-obra := Agarre {
+                visible: root.d.obra-lugar >= 0;
+                caja: tele.caja-obra;
+                abajo: root.d.obra-lugar > 2;
+                esquina-izq: mod(root.d.obra-lugar, 3) == 2;
+                empieza => { root.marca(); }
+                mover(x, px, py) => { root.obra-a(root.lugar-en(px, py)); }
+                alto(h) => { root.d.obra-esc = clamp(h / 104px, 0.7, 1.8); }
+            }
+            ag-reloj := Agarre {
+                visible: root.d.reloj-lugar >= 0;
+                caja: tele.caja-reloj;
+                abajo: root.d.reloj-lugar > 2;
+                esquina-izq: mod(root.d.reloj-lugar, 3) == 2;
+                empieza => { root.marca(); }
+                mover(x, px, py) => { root.reloj-a(root.lugar-en(px, py)); }
+                alto(h) => { root.d.reloj-esc = clamp(h / (root.d.reposo-fecha ? 122px : 92px), 0.7, 2.4); }
+            }
+        }
+    }
+
+    if root.hoja == 4 && !root.mirando: Rectangle {
+        x: 0; y: 68px; width: 1280px; height: 720px; background: Tono.fondo; clip: true;
+        // Lo de atrás no recibe el mouse
+        TouchArea { }
+        for c[i] in root.cartas: Rectangle {
+            x: 20px + mod(i, 4) * 313px; y: 4px + floor(i / 4) * 238px; width: 300px; height: 226px;
+            accessible-role: button;
+            accessible-label: c.titulo + ", " + c.autor;
+            accessible-action-default => { root.mirar(i); }
+            Rectangle {
+                x: 0; y: 0; width: 300px; height: 169px; border-radius: 12px; clip: true; background: Tono.pieza;
+                Image {
+                    width: 100%; height: 100%; source: c.foto; image-fit: cover;
+                    opacity: c.lista ? 1 : 0;
+                    animate opacity { duration: 350ms; easing: ease-out; }
+                }
+                Rectangle {
+                    border-radius: 12px; border-width: tc.has-hover || fc.has-focus ? 3px : 0px; border-color: Tono.t;
+                }
+                if c.esta: Rectangle {
+                    x: 10px; y: 10px; width: en.preferred-width + 20px; height: 26px; border-radius: 10px; background: Tono.acento;
+                    en := Text { text: "En la tele"; color: Tono.sobre; font-size: 13px; font-weight: 700; }
+                }
+            }
+            Text { x: 2px; y: 175px; width: 296px; text: c.titulo; color: Tono.t; font-size: 15px; font-weight: 500; overflow: elide; }
+            Text { x: 2px; y: 197px; width: 296px; text: c.autor; color: Tono.m; font-size: 13px; overflow: elide; }
+            fc := FocusScope {
+                focus-on-click: false;
+                key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.mirar(i); return accept; } reject }
+            }
+            tc := TouchArea { mouse-cursor: pointer; clicked => { root.mirar(i); } }
+        }
+        if root.cuantas == 0: VerticalLayout {
+            y: 270px; width: 100%; spacing: 6px;
+            Text { text: "No hay cuadros con esa búsqueda"; color: Tono.t; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: "Probá con el autor o con una palabra del título en inglés. También podés sacar el tema."; color: Tono.m; font-size: 15px; horizontal-alignment: center; }
+        }
+    }
+    if root.hoja == 4 && root.mirando && root.bajando: Rectangle {
+        x: 0; y: 68px; width: 1280px; height: 720px; background: #000000a0;
+        TouchArea { }
+        Text { text: "Trayendo el cuadro"; color: Tono.t; font-size: 22px; font-weight: 700; }
+    }
+
+    // Las que tiene la tele. Tocar una la pone de fondo acá, para probar; la de la tele se elige en la tele.
+    Text { x: 20px; y: 788px; width: 88px; height: 92px; vertical-alignment: center; text: root.pruebas.length + " obras para la tele"; wrap: word-wrap; color: Tono.m; font-size: 14px; }
+    Flickable {
+        x: 120px; y: 788px; width: 1140px; height: 92px;
+        viewport-width: root.pruebas.length * 124px;
+        for p[i] in root.pruebas: Rectangle {
+            property <bool> es: root.prueba == i && !root.mirando;
+            x: i * 124px; y: 16px; width: 112px; height: 60px; border-radius: 10px; clip: true;
+            Image { width: 100%; height: 100%; source: p.chica; image-fit: cover; }
+            Rectangle { border-radius: 10px; border-width: es ? 3px : tp.has-hover ? 2px : 0px; border-color: es ? Tono.acento : Tono.t; }
+            accessible-role: button;
+            accessible-label: p.nombre;
+            accessible-action-default => { root.probar(i); }
+            tp := TouchArea { mouse-cursor: pointer; clicked => { root.probar(i); } }
+            // La última no se puede sacar
+            if (tp.has-hover || ts.has-hover) && root.pruebas.length > 1: Rectangle {
+                x: parent.width - 30px; y: 4px; width: 26px; height: 26px; border-radius: 13px;
+                background: ts.has-hover ? Tono.acento : Tono.fondo;
+                Text { text: "x"; color: ts.has-hover ? Tono.sobre : Tono.t; font-size: 15px; font-weight: 700; }
+            }
+            ts := TouchArea {
+                x: parent.width - 32px; y: 0; width: 32px; height: 32px; mouse-cursor: pointer;
+                enabled: root.pruebas.length > 1;
+                clicked => { root.sacar(i); }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 1280px; y: 0; width: 360px; height: 100%; background: Tono.panel;
+
+        if root.hoja < 2: VerticalLayout {
+            x: 24px; y: 18px; width: 312px; alignment: start;
+            Rotulo { text: "Reloj"; }
+            RenglonLado { nombre: "Posición"; valor: root.d.hora-x; poner(v) => { root.marca(); root.d.hora-x = v; } }
+            RenglonRegla { nombre: "Tamaño"; valor: root.d.hora-esc; de: 0.7; a: 1.8; empieza => { root.marca(); } poner(v) => { root.d.hora-esc = v; } }
+            RenglonLlave { nombre: "Fecha"; si: root.d.ver-fecha; cambiar => { root.marca(); root.d.ver-fecha = !root.d.ver-fecha; } }
+            RenglonLlave { nombre: "Clima"; si: root.d.ver-clima; cambiar => { root.marca(); root.d.ver-clima = !root.d.ver-clima; } }
+            Rectangle { height: 16px; }
+            Rotulo { text: "Apps"; }
+            RenglonLado { nombre: "Posición"; valor: root.d.apps-x; poner(v) => { root.marca(); root.d.apps-x = v; } }
+            RenglonRegla { nombre: "Tamaño"; valor: root.d.apps-esc; de: 0.7; a: min(1.6, tele.apps-tope); empieza => { root.marca(); } poner(v) => { root.d.apps-esc = v; } }
+            RenglonPaso { nombre: "Apps por fila"; valor: root.d.apps-cols; menos: root.d.apps-cols > 3; mas: root.d.apps-cols < 8; da(p) => { root.marca(); root.d.apps-cols += p; } }
+            RenglonPaso { nombre: "Filas en el inicio"; valor: root.d.apps-filas; menos: root.d.apps-filas > 1; mas: root.d.apps-filas < 3; da(p) => { root.marca(); root.d.apps-filas += p; } }
+            Text { text: "Con menos apps por fila entran más grandes."; color: Tono.m; font-size: 13px; wrap: word-wrap; height: 24px; }
+        }
+
+        if root.hoja == 2: Rectangle {
+            x: 24px; y: 18px; width: 312px; height: 520px;
+            Rotulo { x: 0; y: 0; text: "Opciones"; }
+            Text { x: 0; y: 30px; width: 100%; text: "Arrastralas para ordenarlas."; color: Tono.m; font-size: 13px; }
+            zona := Rectangle {
+                property <int> toma: -1;
+                property <length> dy;
+                property <int> hasta: clamp(round((toma * 44px + dy) / 44px), 0, root.d.menu.length - 1);
+                x: 0; y: 56px; width: 100%; height: 8 * 44px;
+                for id[i] in root.lista: Rectangle {
+                    property <bool> entra: i < root.d.menu.length;
+                    property <bool> yo: zona.toma == i;
+                    x: 0; width: 100%; height: 40px; border-radius: 10px;
+                    y: i * 44px + (yo ? clamp(zona.dy, -i * 44px, (root.d.menu.length - 1 - i) * 44px)
+                        : zona.toma < 0 ? 0px
+                        : i > zona.toma && i <= zona.hasta ? -44px
+                        : i < zona.toma && i >= zona.hasta ? 44px : 0px);
+                    animate y { duration: zona.toma < 0 || yo ? 0ms : 200ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                    z: yo ? 1 : 0;
+                    background: yo ? Tono.pasa : !entra ? transparent : mueve.has-hover ? Tono.pasa : Tono.pieza;
+                    if entra: Rectangle {
+                        x: 14px; width: 14px; height: 10px;
+                        for k in 3: Rectangle { x: 0; y: k * 4px; width: 14px; height: 2px; border-radius: 1px; background: Tono.m; }
+                    }
+                    Text { x: 42px; height: 100%; text: root.opciones[id]; color: entra ? Tono.t : Tono.m; font-size: 15px; font-weight: 500; vertical-alignment: center; }
+                    mueve := TouchArea {
+                        enabled: entra;
+                        mouse-cursor: self.pressed ? grabbing : grab;
+                        moved => { zona.toma = i; zona.dy = (parent.y - i * 44px) + self.mouse-y - self.pressed-y; }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.up && zona.toma >= 0) {
+                                if (zona.hasta != zona.toma) { root.marca(); root.llevar(zona.toma, zona.hasta); }
+                                zona.toma = -1; zona.dy = 0px;
+                            }
+                            if (e.kind == PointerEventKind.cancel) { zona.toma = -1; zona.dy = 0px; }
+                        }
+                    }
+                    // La última no se puede sacar: el menú quedaría vacío
+                    Llave {
+                        x: parent.width - 56px; si: entra; nombre: root.opciones[id];
+                        cambiar => { if (!entra || root.d.menu.length > 1) { root.marca(); root.alternar(id); } }
+                    }
+                }
+            }
+            RenglonRegla { x: 0; y: 424px; width: 100%; nombre: "Tamaño"; valor: root.d.menu-esc; de: 0.8; a: tele.menu-tope; empieza => { root.marca(); } poner(v) => { root.d.menu-esc = v; } }
+        }
+
+        if root.hoja == 3: VerticalLayout {
+            x: 24px; y: 18px; width: 312px; alignment: start;
+            Rotulo { text: "Reposo"; }
+            RenglonPaso { nombre: "Aparece a los"; ancho: 62px; valor: root.d.reposo-min == 0 ? "Nunca" : root.d.reposo-min + " min"; menos: root.d.reposo-min > 0; mas: root.d.reposo-min < 60; da(p) => { root.espera(p); } }
+            RenglonLlave { nombre: "Acercar la obra de a poco"; si: root.d.reposo-zoom; cambiar => { root.marca(); root.d.reposo-zoom = !root.d.reposo-zoom; } }
+            Rectangle { height: 12px; }
+            RenglonLlave { nombre: "Nombre de la obra"; si: root.d.obra-lugar >= 0; cambiar => { root.marca(); if (root.d.obra-lugar >= 0) { root.d.obra-lugar = -1; } else { root.d.obra-lugar = root.d.reloj-lugar == 3 ? 5 : 3; } } }
+            if root.d.obra-lugar >= 0: RenglonLugar { nombre: "Lugar"; valor: root.d.obra-lugar; poner(l) => { root.marca(); root.obra-a(l); } }
+            if root.d.obra-lugar >= 0: RenglonRegla { nombre: "Tamaño"; valor: root.d.obra-esc; de: 0.7; a: 1.8; empieza => { root.marca(); } poner(v) => { root.d.obra-esc = v; } }
+            Rectangle { height: 12px; }
+            RenglonLlave { nombre: "Reloj"; si: root.d.reloj-lugar >= 0; cambiar => { root.marca(); if (root.d.reloj-lugar >= 0) { root.d.reloj-lugar = -1; } else { root.d.reloj-lugar = root.d.obra-lugar == 5 ? 3 : 5; } } }
+            if root.d.reloj-lugar >= 0: RenglonLugar { nombre: "Lugar"; valor: root.d.reloj-lugar; poner(l) => { root.marca(); root.reloj-a(l); } }
+            if root.d.reloj-lugar >= 0: RenglonRegla { nombre: "Tamaño"; valor: root.d.reloj-esc; de: 0.7; a: 2.4; empieza => { root.marca(); } poner(v) => { root.d.reloj-esc = v; } }
+            if root.d.reloj-lugar >= 0: RenglonLlave { nombre: "Con la fecha"; si: root.d.reposo-fecha; cambiar => { root.marca(); root.d.reposo-fecha = !root.d.reposo-fecha; } }
+        }
+
+        if root.hoja == 4 && !root.mirando: Rectangle {
+            x: 24px; y: 18px; width: 312px; height: 540px;
+            Rotulo { x: 0; y: 0; text: "Buscar"; }
+            Text { x: 0; y: 32px; text: "Autor o palabra del título, en inglés"; color: Tono.m; font-size: 13px; }
+            Rectangle {
+                x: 0; y: 56px; width: 100%; height: 36px; border-radius: 10px; background: Tono.pieza;
+                border-width: bus.has-focus ? 2px : 0px; border-color: Tono.acento;
+                bus := TextInput {
+                    x: 12px; width: parent.width - 24px; height: 100%; vertical-alignment: center;
+                    text <=> root.busca; color: Tono.t; font-size: 15px; single-line: true;
+                    selection-background-color: Tono.acento; selection-foreground-color: Tono.sobre;
+                    accessible-label: "Autor o palabra del título";
+                    edited => { espera.restart(); espera.running = true; }
+                    accepted => { espera.running = false; root.hoja-m = 0; root.buscar(); }
+                }
+                // Se busca al dejar de escribir
+                espera := Timer { interval: 350ms; running: false; triggered => { self.running = false; root.hoja-m = 0; root.buscar(); } }
+            }
+            Rotulo { x: 0; y: 108px; text: "Tema"; }
+            for t[i] in root.temas: Boton {
+                x: mod(i, 2) * 159px; y: 144px + floor(i / 2) * 40px; width: 153px; letra: 13px; texto: t; elegido: root.tema == i;
+                toca => { root.tema = root.tema == i ? -1 : i; root.hoja-m = 0; root.buscar(); }
+            }
+            Text { x: 0; y: 360px; text: root.cuantas == 1 ? "1 cuadro" : root.cuantas + " cuadros"; color: Tono.t; font-size: 15px; font-weight: 500; }
+            RenglonPaso {
+                x: 0; y: 384px; width: 100%; nombre: "Hoja"; ancho: 84px; valor: (root.hoja-m + 1) + " de " + root.hojas-m;
+                menos: root.hoja-m > 0; mas: root.hoja-m + 1 < root.hojas-m;
+                da(p) => { root.hoja-m += p; root.buscar(); }
+            }
+            Text { x: 0; y: 440px; width: 100%; text: "Tocá un cuadro para verlo detrás de tu inicio."; color: Tono.m; font-size: 13px; wrap: word-wrap; }
+        }
+        if root.hoja == 4 && root.mirando: Rectangle {
+            x: 24px; y: 18px; width: 312px; height: 540px;
+            VerticalLayout {
+                x: 0; y: 0; width: 100%; alignment: start; spacing: 8px;
+                Text { text: root.mira-titulo; color: Tono.t; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+                Text { text: root.mira-autor; color: Tono.m; font-size: 14px; wrap: word-wrap; }
+                Rectangle { height: 6px; }
+                if !root.mira-esta: RenglonRegla { nombre: "Encuadre"; valor: root.encuadre; de: 0; a: 1; poner(v) => { root.encuadre = v; root.encuadrar(); } }
+                Rectangle { height: 2px; }
+                if !root.mira-esta: Boton { height: 42px; fuerte: true; letra: 16px; texto: root.llena ? "No entran más de 40" : "Sumarla a la tele"; puede: !root.bajando && !root.llena; toca => { root.sumar(); } }
+                if root.mira-esta: Text { text: "Ya está entre las de la tele."; color: Tono.t; font-size: 15px; }
+                Boton { height: 36px; texto: "Volver a los resultados"; toca => { root.cerrar-cuadro(); } }
+            }
+        }
+
+        // Vale para todas las pantallas
+        Rectangle { x: 24px; y: 566px; width: 312px; height: 1px; background: Tono.pieza; }
+        RenglonRegla {
+            x: 24px; y: 578px; width: 312px; nombre: "Transparencia"; valor: 1 - root.d.opaco; de: 0; a: 0.6;
+            empieza => { root.marca(); } poner(v) => { root.d.opaco = 1 - v; }
+        }
+        // Más de esto, sobre un cuadro claro el texto baja de 4,5 a 1 de contraste
+        if root.d.opaco < 0.595: Text { x: 24px; y: 540px; width: 312px; text: "Con cuadros claros puede costar leer."; color: #ffd08a; font-size: 13px; }
+
+        Rectangle { x: 24px; y: 630px; width: 312px; height: 1px; background: Tono.pieza; }
+        Text { x: 24px; y: 642px; height: 36px; text: "Dirección de la tele"; color: Tono.t; font-size: 15px; vertical-alignment: center; }
+        Rectangle {
+            x: 186px; y: 644px; width: 150px; height: 32px; border-radius: 10px; background: Tono.pieza;
+            border-width: ip.has-focus ? 2px : 0px; border-color: Tono.acento;
+            ip := TextInput {
+                x: 12px; width: parent.width - 24px; height: 100%; vertical-alignment: center;
+                text <=> root.direccion; color: Tono.t; font-size: 14px; single-line: true;
+                selection-background-color: Tono.acento; selection-foreground-color: Tono.sobre;
+                accessible-label: "Dirección de la tele";
+            }
+        }
+        Boton { x: 24px; y: 692px; width: 312px; height: 46px; fuerte: true; letra: 17px; texto: root.ocupado ? "Hablando con la tele" : "Enviar a la tele"; puede: !root.ocupado && root.direccion != ""; toca => { root.enviar(); } }
+        Text {
+            x: 24px; y: 748px; width: 312px; height: 56px; wrap: word-wrap; font-size: 14px;
+            text: root.dice != "" ? root.dice : root.ocupado ? "" : root.sin-enviar ? "Hay cambios sin enviar." : "La tele ya tiene esto.";
+            color: root.mal ? #ffb4a0 : Tono.m;
+        }
+        HorizontalLayout {
+            x: 24px; y: 820px; width: 312px; height: 36px; spacing: 8px;
+            Boton { height: 36px; horizontal-stretch: 1; texto: "Deshacer"; puede: root.hay-antes; toca => { root.deshacer(); } }
+            Boton { height: 36px; horizontal-stretch: 1; texto: "De fábrica"; toca => { root.marca(); root.de-fabrica(); } }
+            Boton { height: 36px; horizontal-stretch: 1; texto: "De la tele"; puede: !root.ocupado && root.direccion != ""; toca => { root.traer(); } }
+        }
+    }
+}

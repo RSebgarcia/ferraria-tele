@@ -1,8 +1,11 @@
 [package]
 name = "ferraria-tele"
-version = "0.0.4"
+version = "0.0.6"
 edition = "2021"
 license = "GPL-3.0-only"
+
+[workspace]
+members = ["editor"]
 
 [lib]
 crate-type = ["cdylib"]

@@ -235,6 +235,11 @@ impl Platform for Tele {
                         }) {
                             Ok(()) => {
                                 v.hay.set(true);
+                                // Al soltar la placa, el motor olvida qué textos midió y no los vuelve a medir
+                                // si cambian (el reloj salía cortado). Otra escala, un momento, lo obliga.
+                                v.window.dispatch_event(WindowEvent::ScaleFactorChanged {
+                                    scale_factor: 0.5,
+                                });
                                 v.medir(&self.app);
                             }
                             Err(e) => fallo = Some(e),

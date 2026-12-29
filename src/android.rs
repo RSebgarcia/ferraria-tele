@@ -1,10 +1,8 @@
 //! Lo que se le pide a Android: qué apps hay y abrir una.
-use crate::{apps, App};
+use crate::apps::{self, AJUSTES};
 use android_activity::AndroidApp;
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::{errors::Result, JNIEnv, JavaVM};
-
-pub const AJUSTES: &str = "com.android.tv.settings";
 
 fn con<T>(app: &AndroidApp, f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<T>) -> Option<T> {
     // SAFETY: los dos punteros los da Android y valen mientras viva la app
@@ -105,42 +103,6 @@ fn instaladas(
 /// Paquete y nombre de cada app. Tarda: Android abre las que no conocemos para leerles el nombre
 pub fn hay(app: &AndroidApp, sabidas: &[(String, String)]) -> Option<Vec<(String, String)>> {
     con(app, |e, act| instaladas(e, act, sabidas))
-}
-
-/// Primero las conocidas, en su orden; después el resto, con su nombre
-pub fn caras(hay: Vec<(String, String)>) -> Vec<(String, App)> {
-    let mut r = Vec::new();
-    for c in apps::TODAS {
-        if c.paquete == AJUSTES || hay.iter().any(|x| x.0 == c.paquete) {
-            let cara = App {
-                nombre: c.nombre.into(),
-                trazo: c.trazo.into(),
-                texto: c.texto.into(),
-                lado: c.lado,
-                ..Default::default()
-            };
-            r.push((c.paquete.to_string(), cara));
-        }
-    }
-    for (paquete, nombre) in hay {
-        if !r.iter().any(|x| x.0 == paquete) {
-            let nombre = slint::SharedString::from(nombre);
-            let cara = App {
-                nombre: nombre.clone(),
-                trazo: "".into(),
-                // Una palabra larga no entra a 23: se achica para no cortarla
-                lado: if nombre.split(' ').any(|p| p.chars().count() > 10) {
-                    19.0
-                } else {
-                    0.0
-                },
-                texto: nombre,
-                ..Default::default()
-            };
-            r.push((paquete, cara));
-        }
-    }
-    r
 }
 
 pub fn abrir(app: &AndroidApp, paquete: &str) -> bool {

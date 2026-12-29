@@ -1,5 +1,9 @@
 //! Las apps que conoce, con su dibujo. Los logos son de Simple Icons (CC0).
 
+use crate::App;
+
+pub const AJUSTES: &str = "com.android.tv.settings";
+
 pub struct Conocida {
     pub nombre: &'static str,
     pub paquete: &'static str,
@@ -88,3 +92,39 @@ pub const TODAS: &[Conocida] = &[
         lado: -1.0,
     },
 ];
+
+/// Primero las conocidas, en su orden; después el resto, con su nombre
+pub fn caras(hay: Vec<(String, String)>) -> Vec<(String, App)> {
+    let mut r = Vec::new();
+    for c in TODAS {
+        if c.paquete == AJUSTES || hay.iter().any(|x| x.0 == c.paquete) {
+            let cara = App {
+                nombre: c.nombre.into(),
+                trazo: c.trazo.into(),
+                texto: c.texto.into(),
+                lado: c.lado,
+                ..Default::default()
+            };
+            r.push((c.paquete.to_string(), cara));
+        }
+    }
+    for (paquete, nombre) in hay {
+        if !r.iter().any(|x| x.0 == paquete) {
+            let nombre = slint::SharedString::from(nombre);
+            let cara = App {
+                nombre: nombre.clone(),
+                trazo: "".into(),
+                // Una palabra larga no entra a 23: se achica para no cortarla
+                lado: if nombre.split(' ').any(|p| p.chars().count() > 10) {
+                    19.0
+                } else {
+                    0.0
+                },
+                texto: nombre,
+                ..Default::default()
+            };
+            r.push((paquete, cara));
+        }
+    }
+    r
+}

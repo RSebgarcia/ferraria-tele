@@ -25,11 +25,83 @@ export struct Fila { nombre: string, detalle: string, icono: string, frenada: bo
 
 export enum Vista { nada, inicio, todas, arriba, arte, limpieza, opciones, reposo, abierta }
 
-component Hombro inherits Path {
-    width: 28px;
-    height: 28px;
-    viewbox-width: 28;
-    viewbox-height: 28;
+// Lo que se cambia desde el editor de la PC. Los nombres son los de src/diseno.rs
+export struct Diseno {
+    // De 0 (izquierda) a 1 (derecha)
+    hora-x: float,
+    hora-esc: float,
+    ver-fecha: bool,
+    ver-clima: bool,
+    // Qué opciones y en qué orden: cada número es un lugar de `panel`
+    menu: [int],
+    menu-esc: float,
+    apps-x: float,
+    apps-esc: float,
+    apps-cols: int,
+    apps-filas: int,
+    opaco: float,
+    // 0: nunca
+    reposo-min: int,
+    reposo-zoom: bool,
+    reposo-fecha: bool,
+    // Arriba 0, 1, 2; abajo 3, 4, 5; -1 no se ve
+    obra-lugar: int,
+    obra-esc: float,
+    reloj-lugar: int,
+    reloj-esc: float,
+}
+
+export struct Caja { x: length, y: length, w: length, h: length }
+
+// Un panel pegado al borde, con sus curvas de una sola pieza: así, transparente, no se le ven uniones.
+// Contra un costado, la curva de ese lado va por el costado.
+component Lamina inherits Path {
+    in property <length> ancho;
+    in property <length> alto;
+    in property <bool> abajo;
+    in property <bool> izq;
+    in property <bool> der;
+    in property <float> r: 30;
+    property <float> w: ancho / 1px;
+    property <float> h: alto / 1px;
+    property <int> si: abajo ? 0 : 1;
+    property <int> no: abajo ? 1 : 0;
+    pure function y0(v: float) -> string { return " " + (abajo ? h - v : v) + " "; }
+    x: -28px;
+    y: abajo ? -28px : 0px;
+    width: ancho + 56px;
+    height: alto + 28px;
+    viewbox-x: -28;
+    viewbox-y: abajo ? -28 : 0;
+    viewbox-width: w + 56;
+    viewbox-height: h + 28;
+    commands: (izq
+            ? "M0" + y0(0) + "L0" + y0(h + 28) + "A28 28 0 0 " + si + " 28" + y0(h)
+            : "M-28" + y0(0) + "A28 28 0 0 " + si + " 0" + y0(28) + "L0" + y0(h - r) + "A" + r + " " + r + " 0 0 " + no + " " + r + y0(h))
+        + (der
+            ? "L" + (w - 28) + y0(h) + "A28 28 0 0 " + si + " " + w + y0(h + 28) + "L" + w + y0(0) + "Z"
+            : "L" + (w - r) + y0(h) + "A" + r + " " + r + " 0 0 " + no + " " + w + y0(h - r) + "L" + w + y0(28) + "A28 28 0 0 " + si + " " + (w + 28) + y0(0) + "Z");
+}
+
+// En reposo: lo que queda sobre la obra, en uno de los seis lugares del borde
+component Sello {
+    in property <bool> ver;
+    in property <int> lugar;
+    in property <float> esc;
+    in property <length> pw;
+    in property <length> ph;
+    in property <color> fondo;
+    property <bool> arriba: lugar < 3;
+    property <int> punta: mod(max(0, lugar), 3);
+    x: punta == 0 ? 0px : (pw - self.width * esc) * (punta == 1 ? 0.5 : 1);
+    y: (arriba ? 0px : ph - self.height) + (ver ? 0px : (arriba ? -1 : 1) * (self.height * esc + 40px));
+    visible: lugar >= 0;
+    transform-scale: esc;
+    transform-origin: { x: 0px, y: arriba ? 0px : self.height };
+    out property <Caja> caja: { x: self.x, y: arriba ? 0px : ph - self.height * esc, w: self.width * esc, h: self.height * esc };
+    animate y { duration: 800ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    Lamina { ancho: parent.width; alto: parent.height; abajo: !arriba; izq: punta == 0; der: punta == 2; fill: fondo; r: 28; }
+    @children
 }
 
 component Cuadro inherits Image {
@@ -104,6 +176,25 @@ export component Inicio inherits Window {
     in-out property <color> s2: #26332f;
     in-out property <color> a: #f0c98b;
     in-out property <Vista> vista: Vista.nada;
+    in-out property <Diseno> d: {
+        hora-x: 0.5, hora-esc: 1, ver-fecha: true, ver-clima: true,
+        menu: [0, 1, 2, 3, 4, 5, 6, 7], menu-esc: 1,
+        apps-x: 0.5, apps-esc: 1, apps-cols: 6, apps-filas: 1,
+        opaco: 1, reposo-min: 1, reposo-zoom: true, reposo-fecha: false,
+        obra-lugar: 3, obra-esc: 1, reloj-lugar: 5, reloj-esc: 1,
+    };
+    // En la PC nadie toca el control: no pasa solo a reposo
+    in property <bool> en-editor;
+    // Los paneles, con la transparencia elegida
+    property <color> sp: s.with-alpha(d.opaco);
+    property <color> s2p: s2.with-alpha(0.5 + d.opaco * 0.5);
+    out property <Caja> caja-arriba: { x: arriba.x, y: 0px, w: arriba.width * arriba.esc, h: arriba.height * arriba.esc };
+    out property <Caja> caja-abajo: { x: abajo.x, y: root.height - abajo.alto * abajo.esc, w: abajo.width * abajo.esc, h: abajo.alto * abajo.esc };
+    out property <Caja> caja-obra: sello-obra.caja;
+    out property <Caja> caja-reloj: sello-reloj.caja;
+    // Hasta dónde se puede agrandar sin salirse
+    out property <float> apps-tope: (root.width / 1px) / (72 + d.apps-cols * 182.8 - 18.8 + 56);
+    out property <float> menu-tope: (root.width / 1px) / 1126;
     property <Vista> antes: Vista.inicio;
     in-out property <int> n;
     in property <[Dia]> dias;
@@ -177,12 +268,38 @@ export component Inicio inherits Window {
     animate s, s2, a { duration: 800ms; easing: ease; }
 
     property <color> t: #f3efe6;
-    property <color> m: #b9b7ad;
+    // Con el panel transparente, lo secundario se aclara para que se siga leyendo
+    property <color> m: t.mix(#b9b7ad, min(1, (1 - d.opaco) * 2.2));
     property <Vista> atras: vista == Vista.abierta ? antes : vista;
     property <bool> apps-a-la-vista: atras == Vista.inicio || atras == Vista.todas;
     property <bool> dia: atras == Vista.arriba;
     property <bool> arte: vista == Vista.arte;
-    property <int> filas: min(4, ceil(orden.length / 6));
+    property <int> cols: max(1, d.apps-cols);
+    property <int> filas: max(1, ceil(orden.length / cols));
+    // En el inicio se ven unas filas; con la lista abierta, las que entren
+    property <int> casa: min(filas, max(1, d.apps-filas));
+    property <bool> todas: atras == Vista.todas || (atras == Vista.opciones && desde-donde == Vista.todas);
+    property <int> entran: max(casa, min(filas, min(4, floor((((root.height - 88px) / 1px) / abajo.esc - 86) / 120))));
+    property <int> visibles: todas ? entran : casa;
+    // Si hay más filas que lugar, la lista corre con lo elegido
+    property <int> primera: max(0, floor(n / cols) - visibles + 1);
+
+    // El menú de arriba: hasta cuatro van en una fila alta; más, en dos que se reparten el ancho
+    property <int> op-total: d.menu.length;
+    property <int> op-corte: op-total <= 4 ? op-total : ceil(op-total / 2);
+    property <length> op-alto: op-total <= 4 ? 230px : 108px;
+    pure function op-fila(i: int) -> int { return i < op-corte ? 0 : 1; }
+    pure function op-col(i: int) -> int { return i < op-corte ? i : i - op-corte; }
+    pure function op-ancho(i: int) -> length {
+        return i < op-corte ? (712px / max(1, op-corte)) - 14px : (712px / max(1, op-total - op-corte)) - 14px;
+    }
+    pure function op-x(i: int) -> length { return 338px + op-col(i) * (op-ancho(i) + 14px); }
+    pure function op-y(i: int) -> length { return 30px + op-fila(i) * 122px; }
+
+    changed d => {
+        root.t-n = max(0, min(root.t-n, root.op-total - 1));
+        if (!root.todas && root.n >= root.casa * root.cols) { root.n = mod(root.n, root.cols); }
+    }
 
     public function volver() {
         if (vista == Vista.abierta) { vista = antes; }
@@ -198,24 +315,23 @@ export component Inicio inherits Window {
         ancho: root.width;
         alto: root.height;
         visto: root.capa == i;
-        zoom: root.vista == Vista.reposo ? 1.13 : 1.04;
+        zoom: root.vista == Vista.reposo && root.d.reposo-zoom ? 1.13 : 1.04;
         tiempo: root.vista == Vista.reposo ? 50s : 1300ms;
         corre: root.atras == Vista.todas ? -10px : root.dia ? 10px : 0px;
         lado: root.vista == Vista.limpieza || root.vista == Vista.opciones ? -14px : 0px;
     }
 
     arriba := Rectangle {
-        width: root.dia ? 1070px : max(300px, linea.preferred-width + 56px);
+        property <float> esc: root.dia ? min(root.d.menu-esc, root.menu-tope) : root.d.hora-esc;
+        width: root.dia ? 1070px : max(180px, linea.preferred-width + 56px);
         height: root.dia ? 356px : 78px;
-        x: (parent.width - self.width) / 2;
-        y: root.apps-a-la-vista || root.dia || root.arte ? 0px : -90px;
+        x: (parent.width - self.width * esc) * root.d.hora-x;
+        y: root.apps-a-la-vista || root.dia || root.arte ? 0px : -90px - 40px * root.d.hora-esc;
+        transform-scale: esc;
+        transform-origin: { x: 0px, y: 0px };
         animate y { duration: 550ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-        animate width, height { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-        background: root.s;
-        border-bottom-left-radius: 30px;
-        border-bottom-right-radius: 30px;
-        Hombro { x: -27.5px; y: 0; fill: root.s; commands: "M0 0L28 0L28 28A28 28 0 0 0 0 0Z"; }
-        Hombro { x: parent.width - 0.5px; y: 0; fill: root.s; commands: "M28 0L0 0L0 28A28 28 0 0 1 28 0Z"; }
+        animate width, height, esc { duration: root.en-editor && !root.dia ? 0ms : 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        Lamina { ancho: parent.width; alto: parent.height; izq: root.d.hora-x < 0.004; der: root.d.hora-x > 0.996; fill: root.sp; }
         linea := HorizontalLayout {
             x: (parent.width - self.width) / 2;
             width: self.preferred-width;
@@ -224,8 +340,8 @@ export component Inicio inherits Window {
             opacity: root.dia ? 0 : 1;
             animate opacity { duration: 200ms; delay: root.dia ? 0ms : 180ms; easing: ease-out; }
             Text { text: root.hora; color: root.t; font-size: 42px; font-weight: 700; vertical-alignment: center; }
-            Text { text: root.fecha; color: root.m; font-size: 20px; vertical-alignment: center; }
-            if root.grados != "": HorizontalLayout {
+            if root.d.ver-fecha: Text { text: root.fecha; color: root.m; font-size: 20px; vertical-alignment: center; }
+            if root.d.ver-clima && root.grados != "": HorizontalLayout {
                 spacing: 8px;
                 Text { text: root.clima-icono; font-family: "Iconos Tele"; color: root.a; font-size: 28px; vertical-alignment: center; }
                 Text { text: root.grados; color: root.m; font-size: 20px; vertical-alignment: center; }
@@ -261,16 +377,17 @@ export component Inicio inherits Window {
                     Text { text: d.grados; color: root.m; font-size: 17px; horizontal-alignment: center; }
                 }
             }
-            for q[i] in root.panel: Entra { ver: root.dia; paso: mod(i, 4) + floor(i / 4) * 2;
-                x: 338px + mod(i, 4) * 178px; base: 30px + floor(i / 4) * 122px;
-                Rectangle { x: 0; y: 0; width: 164px; height: 108px; border-radius: 20px; background: root.s2; }
+            for id[i] in root.d.menu: Entra { ver: root.dia; paso: root.op-col(i) + root.op-fila(i) * 2;
+                x: root.op-x(i); base: root.op-y(i);
+                Rectangle { x: 0; y: 0; width: root.op-ancho(i); height: root.op-alto; border-radius: 20px; background: root.s2p; }
             }
             foco-t := Rectangle {
-                property <length> cx: 420px + mod(root.t-n, 4) * 178px;
-                property <length> cy: 84px + floor(root.t-n / 4) * 122px;
-                animate cx, cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-                width: 164px * 1.05;
-                height: 108px * 1.05;
+                property <length> an: root.op-ancho(root.t-n);
+                property <length> cx: root.op-x(root.t-n) + root.op-ancho(root.t-n) / 2;
+                property <length> cy: root.op-y(root.t-n) + root.op-alto / 2;
+                animate cx, cy, an { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                width: an + 8px;
+                height: root.op-alto + 6px;
                 x: cx - self.width / 2;
                 y: cy - self.height / 2;
                 border-radius: 21px;
@@ -278,14 +395,15 @@ export component Inicio inherits Window {
                 opacity: root.dia ? 1 : 0;
                 animate opacity { duration: root.dia ? 250ms : 100ms; delay: root.dia ? 140ms : 0ms; easing: ease-out; }
             }
-            for q[i] in root.panel: Entra { ver: root.dia; paso: mod(i, 4) + floor(i / 4) * 2;
+            for id[i] in root.d.menu: Entra { ver: root.dia; paso: root.op-col(i) + root.op-fila(i) * 2;
                 property <bool> f: root.t-n == i;
-                x: 338px + mod(i, 4) * 178px; base: 30px + floor(i / 4) * 122px;
+                property <{i: string, n: string, d: string}> q: root.panel[id];
+                x: root.op-x(i); base: root.op-y(i);
                 Rectangle {
-                    x: 0; y: 0; width: 164px; height: 108px;
-                    Text { x: 16px; y: 12px; text: q.i; font-family: "Iconos Tele"; font-size: 32px; color: f ? root.s : root.a; animate color { duration: 200ms; } }
-                    Text { x: 16px; y: 50px; text: q.n; font-size: 20px; font-weight: 500; color: f ? root.s : root.t; animate color { duration: 200ms; } }
-                    Text { x: 16px; y: 75px; text: q.d; font-size: 16px; color: f ? root.s : root.m; animate color { duration: 200ms; } }
+                    x: 0; y: 0; width: root.op-ancho(i); height: root.op-alto;
+                    Text { x: 16px; y: 12px; text: q.i; font-family: "Iconos Tele"; font-size: root.op-total <= 4 ? 46px : 32px; color: f ? root.s : root.a; animate color { duration: 200ms; } }
+                    Text { x: 16px; y: parent.height - 58px; text: q.n; font-size: 20px; font-weight: 500; color: f ? root.s : root.t; animate color { duration: 200ms; } }
+                    Text { x: 16px; y: parent.height - 33px; text: q.d; font-size: 16px; color: f ? root.s : root.m; animate color { duration: 200ms; } }
                 }
             }
             for q[i] in [
@@ -296,7 +414,7 @@ export component Inicio inherits Window {
                     x: 0; y: 0; width: 334px; height: 40px;
                     Text { x: 0; y: 0; text: q.n; color: root.m; font-size: 17px; }
                     Text { x: parent.width - self.width; y: 0; text: q.d; color: root.m; font-size: 17px; }
-                    Rectangle { x: 0; y: 28px; width: 100%; height: 8px; border-radius: 4px; background: root.s2; }
+                    Rectangle { x: 0; y: 28px; width: 100%; height: 8px; border-radius: 4px; background: root.s2p; }
                     Rectangle {
                         x: 0; y: 28px; height: 8px; border-radius: 4px; background: root.a;
                         width: root.dia ? parent.width * clamp(q.v, 0.03, 1) : 8px;
@@ -308,47 +426,46 @@ export component Inicio inherits Window {
     }
 
     abajo := Rectangle {
-        width: 1150px;
+        property <float> esc: min(root.d.apps-esc, root.apps-tope);
+        width: 72px + root.cols * 182.8px - 18.8px;
         // La altura de llegada: si la posición siguiera a la que se anima, el movimiento volvería a empezar en cada cuadro
-        property <length> alto: root.atras == Vista.todas ? 86px + root.filas * 120px : 206px;
+        property <length> alto: 86px + (root.arte ? 1 : root.visibles) * 120px;
         height: alto;
-        x: (parent.width - self.width) / 2;
-        y: root.apps-a-la-vista || root.arte ? parent.height - alto : parent.height + 20px;
+        x: (parent.width - self.width * esc) * root.d.apps-x;
+        y: root.apps-a-la-vista || root.arte ? parent.height - alto : parent.height + 50px + alto * max(0, esc - 1);
+        transform-scale: esc;
+        transform-origin: { x: 0px, y: self.height };
         animate y, height { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-        background: root.s;
-        border-top-left-radius: 30px;
-        border-top-right-radius: 30px;
-        Hombro { x: -27.5px; y: parent.height - 28px; fill: root.s; commands: "M28 28L0 28A28 28 0 0 0 28 0Z"; }
-        Hombro { x: parent.width - 0.5px; y: parent.height - 28px; fill: root.s; commands: "M0 28L28 28A28 28 0 0 1 0 0Z"; }
+        Lamina { ancho: parent.width; alto: parent.height; abajo: true; izq: root.d.apps-x < 0.004; der: root.d.apps-x > 0.996; fill: root.sp; }
         Text {
-            x: 36px; y: 18px; width: 640px; height: 34px; overflow: elide;
+            x: 36px; y: 18px; width: parent.width - 510px; height: 34px; overflow: elide;
             text: !root.arte ? root.elegida.nombre : root.g-n == 0 ? "Una obra por día" : root.nombres[root.g-n - 1];
             color: root.t; font-size: 25px; font-weight: 700; vertical-alignment: center;
         }
         Text {
             x: parent.width - self.width - 36px; y: 18px; width: 420px; height: 34px; horizontal-alignment: right;
-            text: !root.arte ? (root.mueve ? "Flechas para moverla, OK para dejarla" : root.atras != Vista.todas ? "Abajo, todas las apps" : root.elegida.grupo ? (root.viendo ? "OK para guardarlas" : "OK para verlas") : "Mantené OK para más opciones") : root.g-n == 0 ? "Cambia sola cada mañana" : root.autores[root.g-n - 1];
+            text: !root.arte ? (root.mueve ? "Flechas para moverla, OK para dejarla" : !root.todas && root.filas > root.casa ? "Abajo, todas las apps" : root.elegida.grupo ? (root.viendo ? "OK para guardarlas" : "OK para verlas") : "Mantené OK para más opciones") : root.g-n == 0 ? "Cambia sola cada mañana" : root.autores[root.g-n - 1];
             color: root.m; font-size: 17px; vertical-alignment: center;
         }
         for app[i] in root.apps: ficha := Rectangle {
-            property <bool> esta: !root.arte && !app.fuera && (app.lugar < 6 || root.atras == Vista.todas);
-            x: 36px + mod(app.lugar, 6) * 182.8px;
-            y: 68px + floor(app.lugar / 6) * 120px + (esta ? 0px : 26px);
+            property <bool> esta: !root.arte && !app.fuera && floor(app.lugar / root.cols) >= root.primera && floor(app.lugar / root.cols) < root.primera + root.visibles;
+            x: 36px + mod(app.lugar, root.cols) * 182.8px;
+            y: 68px + (floor(app.lugar / root.cols) - root.primera) * 120px + (esta ? 0px : 26px);
             width: 164px;
             height: 102px;
             border-radius: 20px;
-            background: root.s2;
+            background: root.s2p;
             opacity: !esta ? 0 : app.apagada ? 0.5 : 1;
             animate x { duration: root.mueve ? 280ms : 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, 6) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, 6) * 28ms : 0ms; easing: ease-out; }
+            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, root.cols) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, root.cols) * 28ms : 0ms; easing: ease-out; }
         }
         // Lo elegido es una sola pieza que viaja de una app a otra
         foco := Rectangle {
             property <float> esc: toque.running || root.pulsa ? 1.0 : 1.08;
             visible: !viaja.visible;
-            property <length> cx: 118px + mod(root.n, 6) * 182.8px;
-            property <length> cy: 119px + floor(root.n / 6) * 120px;
+            property <length> cx: 118px + mod(root.n, root.cols) * 182.8px;
+            property <length> cy: 119px + (floor(root.n / root.cols) - root.primera) * 120px;
             animate cx, cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
             animate esc { duration: 140ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
             width: 164px * esc;
@@ -373,16 +490,16 @@ export component Inicio inherits Window {
         }
         for app[i] in root.apps: Rectangle {
             property <bool> f: !app.fuera && app.lugar == root.n;
-            property <bool> esta: !root.arte && !app.fuera && (app.lugar < 6 || root.atras == Vista.todas);
+            property <bool> esta: !root.arte && !app.fuera && floor(app.lugar / root.cols) >= root.primera && floor(app.lugar / root.cols) < root.primera + root.visibles;
             visible: !(f && viaja.visible);
-            x: 36px + mod(app.lugar, 6) * 182.8px;
-            y: 68px + floor(app.lugar / 6) * 120px + (esta ? 0px : 26px);
+            x: 36px + mod(app.lugar, root.cols) * 182.8px;
+            y: 68px + (floor(app.lugar / root.cols) - root.primera) * 120px + (esta ? 0px : 26px);
             width: 164px;
             height: 102px;
             opacity: !esta ? 0 : app.apagada && !f ? 0.5 : 1;
             animate x { duration: root.mueve ? 280ms : 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, 6) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, 6) * 28ms : 0ms; easing: ease-out; }
+            animate y { duration: root.mueve ? 280ms : esta ? 500ms : 150ms; delay: esta && !root.mueve ? mod(app.lugar, root.cols) * 28ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            animate opacity { duration: esta ? 300ms : 150ms; delay: esta ? mod(app.lugar, root.cols) * 28ms : 0ms; easing: ease-out; }
             cara := Cara {
                 app: app;
                 tinta: f ? root.s : root.t;
@@ -395,8 +512,10 @@ export component Inicio inherits Window {
 
     // La galería ocupa el panel de abajo: lo elegido se ve de fondo antes de aceptar
     Rectangle {
-        x: abajo.x + 28px;
+        x: abajo.x + 28px * abajo.esc;
         y: root.height - 146px + (root.arte ? 0px : 20px);
+        transform-scale: abajo.esc;
+        transform-origin: { x: 0px, y: 146px };
         width: abajo.width - 56px;
         height: 120px;
         clip: true;
@@ -404,14 +523,15 @@ export component Inicio inherits Window {
         opacity: root.arte ? 1 : 0;
         animate y { duration: 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         animate opacity { duration: root.arte ? 300ms : 150ms; delay: root.arte ? 100ms : 0ms; easing: ease-out; }
+        property <float> caben: (self.width - 11px) / 182px;
         tira := Rectangle {
-            x: 8px - 182px * max(0, min(root.g-n - 2.5, root.miniaturas.length + 1 - 5.95));
+            x: 8px - 182px * max(0, min(root.g-n - caben / 2 + 0.475, root.miniaturas.length + 1 - caben));
             animate x { duration: 450ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
             y: 0;
-            width: 2000px;
+            width: (root.miniaturas.length + 1) * 182px;
             height: 120px;
             Rectangle {
-                x: 0; y: 8px; width: 164px; height: 104px; border-radius: 20px; background: root.s2;
+                x: 0; y: 8px; width: 164px; height: 104px; border-radius: 20px; background: root.s2p;
                 Text { width: parent.width - 20px; text: root.por-dia ? "Una distinta por día: sí" : "Una distinta por día: no"; color: root.t; font-size: 17px; font-weight: 500; wrap: word-wrap; horizontal-alignment: center; }
             }
             for m[i] in root.miniaturas: Rectangle {
@@ -432,7 +552,7 @@ export component Inicio inherits Window {
         animate x { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         width: 460px;
         height: 100%;
-        background: root.s;
+        background: root.sp;
         border-top-left-radius: 30px;
         border-bottom-left-radius: 30px;
         Text { x: 40px; y: 40px; text: "Limpieza"; color: root.t; font-size: 31px; font-weight: 700; }
@@ -441,7 +561,7 @@ export component Inicio inherits Window {
             text: root.l-n == 0 ? "Cierra las apps que quedaron de fondo. Lo que está sonando sigue." : "OK abre su página en los ajustes de la tele. Ahí se la puede detener.";
             color: root.m; font-size: 18px; wrap: word-wrap;
         }
-        for f[i] in root.frenos: Rectangle { x: 40px; y: 160px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2; }
+        for f[i] in root.frenos: Rectangle { x: 40px; y: 160px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2p; }
         Rectangle {
             property <length> cy: 160px + root.l-n * 88px;
             animate cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
@@ -463,11 +583,11 @@ export component Inicio inherits Window {
         animate x { duration: 500ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         width: 460px;
         height: 100%;
-        background: root.s;
+        background: root.sp;
         border-top-left-radius: 30px;
         border-bottom-left-radius: 30px;
         Text { x: 40px; y: 168px; width: 380px; text: root.elegida.nombre; color: root.t; font-size: 31px; font-weight: 700; overflow: elide; }
-        for f[i] in root.ops: Rectangle { x: 40px; y: 232px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2; }
+        for f[i] in root.ops: Rectangle { x: 40px; y: 232px + i * 88px; width: 380px; height: 76px; border-radius: 20px; background: root.s2p; }
         Rectangle {
             property <length> cy: 232px + root.o-n * 88px;
             animate cy { duration: 280ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
@@ -485,36 +605,40 @@ export component Inicio inherits Window {
         property <float> p: opciones.si ? 1 : 0;
         animate p { duration: opciones.si ? 500ms : 400ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         visible: p > 0.001;
-        x: (abajo.x + foco.x) * (1 - p) + (root.width - 420px) * p;
-        y: (abajo.y + foco.y) * (1 - p) + 44px * p;
+        property <float> e: abajo.esc * (1 - p) + p;
+        x: (abajo.x + foco.x * abajo.esc) * (1 - p) + (root.width - 420px) * p;
+        y: (abajo.y + abajo.height + (foco.y - abajo.height) * abajo.esc) * (1 - p) + 44px * p;
         width: foco.width;
         height: foco.height;
+        transform-scale: e;
+        transform-origin: { x: 0px, y: 0px };
         border-radius: 21px;
         background: root.a;
         Cara { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; app: root.elegida; tinta: root.s; esc: 1.08; }
     }
 
     // En reposo queda la obra con su nombre
-    Rectangle {
-        x: 0;
-        y: root.vista == Vista.reposo ? parent.height - self.height : parent.height + 10px;
-        animate y { duration: 800ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    sello-obra := Sello {
+        ver: root.vista == Vista.reposo;
+        lugar: root.d.obra-lugar;
+        esc: root.d.obra-esc;
+        pw: root.width; ph: root.height;
+        fondo: root.sp;
         width: max(nombre-obra.preferred-width, autor-obra.preferred-width) + 78px;
         height: 104px;
-        background: root.s;
-        border-top-right-radius: 28px;
-        nombre-obra := Text { x: 44px; y: 20px; text: root.titulo; color: root.t; font-size: 27px; font-weight: 700; }
-        autor-obra := Text { x: 44px; y: 56px; text: root.autor; color: root.m; font-size: 19px; }
+        nombre-obra := Text { x: 40px; y: 20px; text: root.titulo; color: root.t; font-size: 27px; font-weight: 700; }
+        autor-obra := Text { x: 40px; y: 56px; text: root.autor; color: root.m; font-size: 19px; }
     }
-    Rectangle {
-        x: parent.width - self.width;
-        y: root.vista == Vista.reposo ? parent.height - self.height : parent.height + 10px;
-        animate y { duration: 800ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-        width: reloj.preferred-width + 74px;
-        height: 92px;
-        background: root.s;
-        border-top-left-radius: 28px;
-        reloj := Text { x: 30px; height: parent.height; vertical-alignment: center; text: root.hora; color: root.t; font-size: 60px; font-weight: 700; }
+    sello-reloj := Sello {
+        ver: root.vista == Vista.reposo;
+        lugar: root.d.reloj-lugar;
+        esc: root.d.reloj-esc;
+        pw: root.width; ph: root.height;
+        fondo: root.sp;
+        width: max(reloj.preferred-width, root.d.reposo-fecha ? fecha-r.preferred-width : 0px) + 68px;
+        height: root.d.reposo-fecha ? 122px : 92px;
+        reloj := Text { y: 0; width: 100%; height: 92px; horizontal-alignment: center; vertical-alignment: center; text: root.hora; color: root.t; font-size: 60px; font-weight: 700; }
+        fecha-r := Text { visible: root.d.reposo-fecha; y: 80px; width: 100%; horizontal-alignment: center; text: root.fecha; color: root.m; font-size: 19px; }
     }
 
     // La app se abre desde su propia ficha, y al volver se guarda ahí
@@ -524,10 +648,10 @@ export component Inicio inherits Window {
         animate p { duration: si ? 480ms : 420ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         visible: p > 0.001;
         property <bool> panel: root.antes == Vista.arriba;
-        property <length> ox: panel ? arriba.x + foco-t.x : abajo.x + foco.x;
-        property <length> oy: panel ? foco-t.y : abajo.y + foco.y;
-        property <length> oan: panel ? foco-t.width : foco.width;
-        property <length> oal: panel ? foco-t.height : foco.height;
+        property <length> ox: panel ? arriba.x + foco-t.x * arriba.esc : abajo.x + foco.x * abajo.esc;
+        property <length> oy: panel ? foco-t.y * arriba.esc : abajo.y + abajo.height + (foco.y - abajo.height) * abajo.esc;
+        property <length> oan: panel ? foco-t.width * arriba.esc : foco.width * abajo.esc;
+        property <length> oal: panel ? foco-t.height * arriba.esc : foco.height * abajo.esc;
         x: ox * (1 - p);
         y: oy * (1 - p);
         width: oan + (root.width - oan) * p;
@@ -535,18 +659,18 @@ export component Inicio inherits Window {
         border-radius: 22px * (1 - p);
         background: root.a.mix(root.s, 1 - p);
         Cara {
-            app: abre.panel ? { nombre: "", trazo: "", texto: root.panel[root.t-n].i, lado: -1 } : root.elegida;
-            esc: 1.08 + 1.4 * abre.p;
+            app: abre.panel ? { nombre: "", trazo: "", texto: root.panel[root.d.menu[root.t-n]].i, lado: -1 } : root.elegida;
+            esc: 1.08 * (abre.panel ? arriba.esc : abajo.esc) * (1 - abre.p) + 2.48 * abre.p;
             tinta: root.s.mix(root.a, 1 - abre.p);
         }
     }
 
     toque := Timer { interval: 110ms; running: false; triggered => { self.running = false; } }
-    lanza := Timer { interval: 430ms; running: false; triggered => { self.running = false; if (root.antes == Vista.arriba) { root.abrir-panel(root.t-n); } else { root.abrir(root.n); } } }
+    lanza := Timer { interval: 430ms; running: false; triggered => { self.running = false; if (root.antes == Vista.arriba) { root.abrir-panel(root.d.menu[root.t-n]); } else { root.abrir(root.n); } } }
     quieta := Timer {
-        interval: 60s;
-        running: root.vista == Vista.inicio || root.vista == Vista.todas || root.vista == Vista.arriba;
-        triggered => { root.n = mod(root.n, 6); root.mueve = false; root.pulsa = false; root.vista = Vista.reposo; }
+        interval: max(1, root.d.reposo-min) * 60s;
+        running: !root.en-editor && root.d.reposo-min > 0 && (root.vista == Vista.inicio || root.vista == Vista.todas || root.vista == Vista.arriba);
+        triggered => { root.recoge(); root.mueve = false; root.pulsa = false; root.vista = Vista.reposo; }
     }
 
     // Pasando rápido por la galería no se carga cada obra: recién cuando se frena
@@ -560,7 +684,19 @@ export component Inicio inherits Window {
 
     function lleva(hasta: int) {
         root.n = root.mover(root.n, hasta);
-        if (root.n > 5) { root.vista = Vista.todas; }
+        if (root.n >= root.casa * root.cols) { root.vista = Vista.todas; }
+    }
+
+    // De la lista completa a lo que se ve en el inicio
+    function recoge() { if (root.n >= root.casa * root.cols) { root.n = mod(root.n, root.cols); } }
+
+    function del-menu(que: int) {
+        if (que == 2) { root.apagar-en(); }
+        else if (que == 3) { root.apagar(); }
+        else if (que == 4) { root.abre-arte(); root.g-n = root.obra + 1; root.vista = Vista.arte; }
+        else if (que == 5) { root.vista = Vista.reposo; }
+        else if (que == 6) { root.l-n = 0; root.vista = Vista.limpieza; }
+        else { root.abre-app(); }
     }
 
     function abre-app() { root.antes = root.vista; toque.running = true; root.vista = Vista.abierta; lanza.running = true; }
@@ -584,19 +720,15 @@ export component Inicio inherits Window {
             if (root.vista == Vista.reposo) { root.vista = Vista.inicio; return accept; }
             if (root.vista == Vista.abierta) { if (e.text == Key.Back || e.text == Key.Escape) { root.volver(); } return accept; }
             if (root.vista == Vista.arriba) {
-                if (e.text == Key.RightArrow) { if (mod(root.t-n, 4) < 3) { root.t-n += 1; } }
-                else if (e.text == Key.LeftArrow) { if (mod(root.t-n, 4) > 0) { root.t-n -= 1; } }
-                else if (e.text == Key.UpArrow) { if (root.t-n > 3) { root.t-n -= 4; } }
-                else if (e.text == Key.DownArrow) { if (root.t-n < 4) { root.t-n += 4; } else { root.vista = Vista.inicio; } }
-                else if (e.text == Key.Escape) { root.vista = Vista.inicio; }
-                else if (e.text == Key.Return) {
-                    if (root.t-n == 2) { root.apagar-en(); }
-                    else if (root.t-n == 3) { root.apagar(); }
-                    else if (root.t-n == 4) { root.abre-arte(); root.g-n = root.obra + 1; root.vista = Vista.arte; }
-                    else if (root.t-n == 5) { root.vista = Vista.reposo; }
-                    else if (root.t-n == 6) { root.l-n = 0; root.vista = Vista.limpieza; }
-                    else { root.abre-app(); }
+                if (e.text == Key.RightArrow) { if (root.t-n + 1 < root.op-total && root.t-n + 1 != root.op-corte) { root.t-n += 1; } }
+                else if (e.text == Key.LeftArrow) { if (root.t-n > 0 && root.t-n != root.op-corte) { root.t-n -= 1; } }
+                else if (e.text == Key.UpArrow) { if (root.t-n >= root.op-corte) { root.t-n -= root.op-corte; } }
+                else if (e.text == Key.DownArrow) {
+                    if (root.t-n < root.op-corte && root.op-total > root.op-corte) { root.t-n = min(root.t-n + root.op-corte, root.op-total - 1); }
+                    else { root.vista = Vista.inicio; }
                 }
+                else if (e.text == Key.Escape) { root.vista = Vista.inicio; }
+                else if (e.text == Key.Return) { root.del-menu(root.d.menu[root.t-n]); }
                 return accept;
             }
             if (root.vista == Vista.arte) {
@@ -629,28 +761,31 @@ export component Inicio inherits Window {
             // Mientras se acomoda lo anterior no se elige otra
             if (despues.running) { return accept; }
             if (root.mueve) {
-                if (e.text == Key.RightArrow) { if (mod(root.n, 6) < 5) { root.lleva(root.n + 1); } }
-                else if (e.text == Key.LeftArrow) { if (mod(root.n, 6) > 0) { root.lleva(root.n - 1); } }
-                else if (e.text == Key.DownArrow) { root.lleva(root.n + 6); }
-                else if (e.text == Key.UpArrow) { if (root.n > 5) { root.lleva(root.n - 6); } }
+                if (e.text == Key.RightArrow) { if (mod(root.n, root.cols) < root.cols - 1) { root.lleva(root.n + 1); } }
+                else if (e.text == Key.LeftArrow) { if (mod(root.n, root.cols) > 0) { root.lleva(root.n - 1); } }
+                else if (e.text == Key.DownArrow) { root.lleva(root.n + root.cols); }
+                else if (e.text == Key.UpArrow) { if (root.n >= root.cols) { root.lleva(root.n - root.cols); } }
                 else { root.mueve = false; }
                 return accept;
             }
             if (e.text == Key.RightArrow) {
-                if (mod(root.n, 6) < 5 && root.n + 1 < root.orden.length) { root.n += 1; }
+                if (mod(root.n, root.cols) < root.cols - 1 && root.n + 1 < root.orden.length) { root.n += 1; }
             } else if (e.text == Key.LeftArrow) {
-                if (mod(root.n, 6) > 0) { root.n -= 1; }
+                if (mod(root.n, root.cols) > 0) { root.n -= 1; }
             } else if (e.text == Key.DownArrow) {
-                if (floor(root.n / 6) < root.filas - 1) { root.n = min(root.n + 6, root.orden.length - 1); root.vista = Vista.todas; }
+                if (floor(root.n / root.cols) < root.filas - 1) {
+                    root.n = min(root.n + root.cols, root.orden.length - 1);
+                    if (root.n >= root.casa * root.cols) { root.vista = Vista.todas; }
+                }
             } else if (e.text == Key.UpArrow) {
-                if (root.n > 5) { root.n -= 6; }
+                if (root.n >= root.cols) { root.n -= root.cols; }
                 else if (root.vista == Vista.todas) { root.vista = Vista.inicio; }
                 else { root.mirar-panel(); root.vista = Vista.arriba; }
             } else if (e.text == Key.Return) {
                 // Se abre al soltar: si se mantiene, son las opciones
                 root.pulsa = true;
             } else if (e.text == Key.Back || e.text == Key.Escape) {
-                if (root.vista == Vista.todas) { root.n = mod(root.n, 6); root.vista = Vista.inicio; }
+                if (root.vista == Vista.todas) { root.recoge(); root.vista = Vista.inicio; }
                 else { root.vista = Vista.reposo; }
             } else { return reject; }
             accept
