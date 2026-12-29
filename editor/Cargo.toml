@@ -1,6 +1,6 @@
 [package]
 name = "ferraria-tele-editor"
-version = "0.0.6"
+version = "0.0.7"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Editor, para la PC, de la pantalla de Ferraria para la tele"

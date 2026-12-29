@@ -1,7 +1,7 @@
 # Ferraria para la tele
 
-Prueba (0.0.6) de una pantalla de inicio para televisores con Android, en Rust y Slint. Muestra un cuadro, la
-hora y las apps instaladas. No reemplaza al inicio que ya tenga la tele.
+Prueba (0.0.7) de una pantalla de inicio para televisores con Android, en Rust y Slint. Muestra un cuadro, la
+hora y las apps instaladas. Puede ser el inicio de la tele.
 
 - `ui/app.slint`: la pantalla y sus transiciones. Referencia: `D:\09_Personal\OptimizeTV\maqueta`.
 - `src/plataforma.rs`: el puente con Android. Dibuja con OpenGL ES y FemtoVG, porque Skia (el motor que Slint trae para
@@ -22,6 +22,13 @@ Si Android detiene la app a la fuerza (`am force-stop`, o "Forzar detención" en
 
 Mantener OK sobre una app abre sus opciones: moverla, ocultarla o desinstalarla (la tele pregunta antes). Las que vienen con la
 tele no se desinstalan. El orden y lo oculto están en `src/estante.rs`, con sus pruebas (`cargo test`).
+
+## Ser el inicio de la tele
+
+`bash inicio.sh <direccion:puerto>` hace que el botón de inicio abra Ferraria; con `projectivy` al final, vuelve a Projectivy.
+Además de elegirla, prende o apaga el servicio de accesibilidad de Projectivy, que atrapa el botón. Projectivy queda instalado
+sin correr: si Ferraria fallara, es el otro inicio que tiene Android. `android/java/Pantalla.java` distingue el botón de inicio
+(siempre a la pantalla principal) de volver de una app (a donde estabas).
 
 ## El editor, en la PC
 

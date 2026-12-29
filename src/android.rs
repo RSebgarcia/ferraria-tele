@@ -374,6 +374,11 @@ pub fn pedir(app: &AndroidApp, url: &str) -> Option<String> {
     })
 }
 
+/// Si se llegó acá con el botón de inicio (android/java/Pantalla.java)
+pub fn a_casa(app: &AndroidApp) -> bool {
+    con(app, |e, act| e.call_method(act, "aCasa", "()Z", &[])?.z()).unwrap_or_default()
+}
+
 /// El servicio que apaga (android/java/Apagador.java). Su clase la encuentra el cargador de la app, no el del hilo.
 fn apagador<'a>(e: &mut JNIEnv<'a>, act: &JObject) -> Result<JClass<'a>> {
     let c = e

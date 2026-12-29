@@ -424,7 +424,7 @@ impl Museo {
     }
 
     /// Si el editor mandó otra lista, la toma. Lo que se está viendo sigue, salvo que lo hayan sacado.
-    fn mirar(&self, ui: &Inicio, afuera: &Guardado) {
+    fn mirar(&self, ui: &Inicio, afuera: &Guardado, guardado: &Guardado) {
         let Some(t) = afuera.leer(obras::LISTA) else {
             return;
         };
@@ -434,12 +434,15 @@ impl Museo {
         let Some(nuevas) = obras::leer(&t) else {
             return;
         };
-        let antes = self.una(ui.get_obra());
+        // La elegida puede ser una que al arrancar todavía no se podía leer
+        let elegida = guardado.leer("obra").unwrap_or_default();
+        let antes = self.una(ui.get_obra()).map(|o| o.id);
         *self.visto.borrow_mut() = Some(t);
         println!("Obras nuevas: {}", nuevas.len());
         *self.obras.borrow_mut() = nuevas;
         self.contar(ui);
-        let sigue = antes.and_then(|a| self.obras.borrow().iter().position(|o| o.id == a.id));
+        let donde = |id: &str| self.obras.borrow().iter().position(|o| o.id == id);
+        let sigue = donde(&elegida).or_else(|| donde(&antes?));
         ui.set_obra(sigue.unwrap_or(0) as i32);
         ui.set_miniaturas(ModelRc::default());
         if ui.get_vista() == Vista::Arte {
@@ -467,6 +470,9 @@ fn android_main(app: AndroidApp) {
     plataforma::arrancar(app.clone(), move || {
         if let Some(ui) = de_vuelta.borrow().upgrade() {
             ui.invoke_volver();
+            if android::a_casa(&a) {
+                ui.invoke_a_casa();
+            }
             poner_medidores(&ui);
             poner_apagado(&ui, &a);
             mirar_frenos(a.clone(), ui.as_weak());
@@ -567,14 +573,18 @@ fn android_main(app: AndroidApp) {
         }
     });
 
-    let afuera = Guardado(app.external_data_path());
+    // Recién prendida la tele, el almacenamiento puede no estar listo: se sigue mirando ahí hasta que aparezca
+    let lejos = app.external_data_path().unwrap_or_else(|| {
+        "/storage/emulated/0/Android/data/com.rsebgarcia.ferraria.tele/files".into()
+    });
+    let afuera = Guardado(Some(lejos.clone()));
     let museo = Rc::new(Museo {
         obras: RefCell::new(obras::de_fabrica()),
-        raiz: app.external_data_path(),
+        raiz: Some(lejos),
         visto: RefCell::default(),
     });
     museo.contar(&ui);
-    museo.mirar(&ui, &afuera);
+    museo.mirar(&ui, &afuera, &guardado);
     let (w, m) = (ui.as_weak(), museo.clone());
     ui.on_abre_arte(move || {
         let ui = w.unwrap();
@@ -659,11 +669,8 @@ fn android_main(app: AndroidApp) {
     ui.on_limpiar(move |n| {
         if n == 0 {
             decir(&w.unwrap(), "Cerrando");
-            // Las del inicio que hoy usa la tele se dejan: volverían a abrirse solas
             let hay = l.lock().unwrap().paquetes.clone();
-            let p = hay
-                .into_iter()
-                .filter(|p| !p.is_empty() && p != "com.spocky.projengmenu");
+            let p = hay.into_iter().filter(|p| !p.is_empty());
             cerrar_todo(a.clone(), w.clone(), p.collect());
         } else if let Some(f) = android::frenos(&a).get(n as usize - 1) {
             android::pagina(&a, f.0);
@@ -672,7 +679,7 @@ fn android_main(app: AndroidApp) {
 
     let visto = RefCell::default();
     mirar_diseno(&ui, &afuera, &visto);
-    let (l, m) = (lista.clone(), museo.clone());
+    let (l, m, g) = (lista.clone(), museo.clone(), guardado.clone());
     poner_hora(&ui);
     let (reloj, w, a) = (slint::Timer::default(), ui.as_weak(), app.clone());
     reloj.start(
@@ -682,7 +689,7 @@ fn android_main(app: AndroidApp) {
             let ui = w.unwrap();
             poner_hora(&ui);
             mirar_diseno(&ui, &afuera, &visto);
-            m.mirar(&ui, &afuera);
+            m.mirar(&ui, &afuera, &g);
             contar_apps(&afuera, &l.lock().unwrap());
             if ui.get_vista() == Vista::Arriba {
                 poner_apagado(&ui, &a);

@@ -305,6 +305,16 @@ export component Inicio inherits Window {
         if (vista == Vista.abierta) { vista = antes; }
     }
 
+    // El botón de inicio, desde donde sea
+    public function a-casa() {
+        if (vista == Vista.nada) { return; }
+        if (vista == Vista.arte) { mira.running = false; mostrar(obra); }
+        recoge();
+        mueve = false;
+        pulsa = false;
+        vista = Vista.inicio;
+    }
+
     title: "Ferraria";
     background: #101413;
     default-font-family: "Google Sans Flex";
